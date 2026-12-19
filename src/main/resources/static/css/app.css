@@ -119,3 +119,13 @@ aside > .button { display: block; text-align: center; margin-bottom: 16px; }
   .layout { grid-template-columns: 1fr; }
   aside { border-right: 0; border-bottom: 1px solid #8884; }
 }
+.weekday-dates { font-size: 13px; }
+.weekday-dates .dates-toggle { font-size: 13px; margin-left: 4px; }
+.weekday-dates .dates-toggle[hidden] { display: none; }
+/* 手機寬度:導覽列放不下時換行,導覽連結自己一整列,文字不被切成一字一行。 */
+.topbar { flex-wrap: wrap; row-gap: 6px; }
+.topnav a { white-space: nowrap; }
+.topbar .who, .topbar button.link { white-space: nowrap; }
+@media (max-width: 640px) {
+  .topnav { order: 3; width: 100%; margin-left: 0; gap: 18px; overflow-x: auto; }
+}

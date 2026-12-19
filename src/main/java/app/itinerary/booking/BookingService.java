@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -59,10 +60,12 @@ public class BookingService {
     private final AppUserRepository users;
     private final Clock clock;
     private final ZoneId zone;
+    private final ApplicationEventPublisher publisher;
 
     public BookingService(BookingPageRepository pages, BookingRepository bookings, EventService events,
                           EventRepository eventRows, CalendarMemberRepository members, AppUserRepository users,
-                          Clock clock, ZoneId zone) {
+                          Clock clock, ZoneId zone, ApplicationEventPublisher publisher) {
+        this.publisher = publisher;
         this.pages = pages;
         this.bookings = bookings;
         this.events = events;
@@ -366,8 +369,11 @@ public class BookingService {
 
         // saveAndFlush 讓唯一鍵 (page_id, start_at) 立刻檢查:同一時間兩個人一起預約時,
         // 後到的會丟出 DataIntegrityViolationException,交易回復,活動也不會留下。
-        return bookings.saveAndFlush(new Booking(page, event.getId(), slot.start().toInstant(),
+        Booking saved = bookings.saveAndFlush(new Booking(page, event.getId(), slot.start().toInstant(),
                 slot.end().toInstant(), cleanName, cleanEmail, cleanNote, newToken(), count));
+        // 通知主人。事件只在交易成功提交後才會被處理(見 BookingPushNotifier),預約失敗回復就不會誤發。
+        publisher.publishEvent(BookingChanged.of(BookingChanged.Kind.CREATED, saved));
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -383,6 +389,7 @@ public class BookingService {
             throw new IllegalArgumentException("已經開始的預約不能取消");
         }
         removeBooking(booking);
+        publisher.publishEvent(BookingChanged.of(BookingChanged.Kind.CANCELLED_BY_BOOKER, booking));
     }
 
     // ---------------------------------------------------------------- 內部

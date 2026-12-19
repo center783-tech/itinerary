@@ -275,7 +275,7 @@ class SharingBookingFlowTest {
         String form = body(mvc, get("/booking/new").session(owner));
         org.assertj.core.api.Assertions.assertThat(form)
                 .contains("class=\"day-count\"").contains("數量").contains("每週固定").contains("指定日期")
-                .contains("下次 ").contains("新增日期");
+                .contains("下次 ").contains("新增日期").contains("data-dow=\"1\"").contains("dates-toggle").contains("data-full=\"");
 
         // 只勾週一,四個預約點,開始與結束都自由設定、長度各不相同;週二沒勾,送了資料也要忽略。
         MockHttpServletRequestBuilder create = post("/booking").session(owner).with(csrf())
@@ -380,5 +380,26 @@ class SharingBookingFlowTest {
                         .param("noticeHours", "0").param("daysAhead", "30").param("mode", "DATES"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("請至少選一個日期並開放一個預約點")));
+    }
+
+    /**
+     * 「新增日期」的範本由網頁上的 JavaScript 複製,欄位名稱裡的佔位字一定要原封不動留到瀏覽器。
+     * 曾經因為佔位字寫成 __IDX__,被 Thymeleaf 當成預先處理語法吃掉(變成 [IDX]),
+     * 真實瀏覽器新增日期後送出就會 500。MockMvc 不執行 JavaScript,只能靠檢查輸出的 HTML 來防止再發生。
+     */
+    @Test
+    void theNewDateTemplateKeepsItsPlaceholderIntact() throws Exception {
+        MockHttpSession owner = signUpAndLogin("flow.template.owner@example.com", "範本主人");
+
+        String html = body(mvc, get("/booking/new").session(owner));
+
+        org.assertj.core.api.Assertions.assertThat(html).doesNotContain("dateDays[IDX]");
+        // 日期、數量各 1 個欄位,加上 12 個預約點各自的開始與結束 = 26 個欄位名稱都要帶著佔位字。
+        long placeholders = java.util.regex.Pattern.compile("name=\"dateDays\\[@@IDX@@\\]\\.").matcher(html).results().count();
+        org.assertj.core.api.Assertions.assertThat(placeholders).isEqualTo(2 + 12 * 2);
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("name=\"dateDays[@@IDX@@].ranges[0].start\"")
+                .contains("name=\"dateDays[@@IDX@@].ranges[11].end\"")
+                .contains(".replace(/@@IDX@@/g");
     }
 }

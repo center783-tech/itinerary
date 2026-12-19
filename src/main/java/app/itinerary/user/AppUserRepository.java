@@ -10,4 +10,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByGoogleSubject(String googleSubject);
 
     boolean existsByEmailIgnoreCase(String email);
+
+    Optional<AppUser> findByIcsToken(String icsToken);
 }

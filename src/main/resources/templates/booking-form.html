@@ -45,17 +45,22 @@
         </fieldset>
 
         <!-- 每週固定 -->
-        <fieldset class="weekdays-form" id="weekly-section">
+        <fieldset class="weekdays-form" id="weekly-section" th:attr="data-today=${today}">
             <legend>每週固定的預約點(台北時間)</legend>
             <p class="muted">勾選要開放的星期,再選數量:有幾個預約點就填幾組「開始到結束」,時間可以自由設定,長度也可以不同。
-                沒勾選的星期數量固定是 0。每個星期旁邊的日期是它最近一次的日期。</p>
+                沒勾選的星期數量固定是 0。每個星期旁邊列出在「最多開放幾天後」範圍內預計會有的日期,改天數會跟著更新。</p>
             <div class="day-block" th:each="d, st : *{days}">
                 <div class="day-head">
                     <label class="inline">
                         <input type="checkbox" class="day-on" th:field="*{days[__${st.index}__].enabled}">
                         <strong th:text="${T(app.itinerary.web.BookingPageForm).dayName(st.index + 1)}">週一</strong>
                     </label>
-                    <span class="muted" th:text="'下次 ' + ${#temporals.format(nextDates[st.index], 'M/d')}">下次 12/22</span>
+                    <span class="muted weekday-dates"
+                          th:attr="data-dow=${st.index + 1},data-summary=${weekdayDates[st.index].summary},data-full=${weekdayDates[st.index].full},data-count=${weekdayDates[st.index].count}">
+                        <span class="dates-text" th:text="${weekdayDates[st.index].summary}">下次 12/21 12/28</span>
+                        <button type="button" class="link dates-toggle" th:hidden="${!weekdayDates[st.index].more}"
+                                th:text="'查看更多(共 ' + ${weekdayDates[st.index].count} + ' 次)'">查看更多</button>
+                    </span>
                     <label class="count">數量
                         <select class="day-count" th:field="*{days[__${st.index}__].count}">
                             <option th:each="n : ${#numbers.sequence(0, T(app.itinerary.web.BookingPageForm).MAX_POINTS_PER_DAY)}"
@@ -101,14 +106,15 @@
             <p><button type="button" id="add-date" class="button ghost">+ 新增日期</button></p>
         </fieldset>
 
-        <!-- 新增日期時 JavaScript 複製這一塊,把 __IDX__ 換成下一個編號 -->
+        <!-- 新增日期時 JavaScript 複製這一塊,把 @@IDX@@ 換成下一個編號。
+             佔位字不能用雙底線包起來的寫法:Thymeleaf 會把那種寫法當成自己的「預先處理」語法吃掉,欄位名稱就壞了。 -->
         <template id="date-template">
             <div class="day-block date-block">
                 <div class="day-head">
-                    <input type="date" class="date-input" name="dateDays[__IDX__].date" th:attr="min=${today}" required>
+                    <input type="date" class="date-input" name="dateDays[@@IDX@@].date" th:attr="min=${today}" required>
                     <span class="date-weekday muted"></span>
                     <label class="count">數量
-                        <select class="day-count" name="dateDays[__IDX__].count">
+                        <select class="day-count" name="dateDays[@@IDX@@].count">
                             <option th:each="n : ${#numbers.sequence(1, T(app.itinerary.web.BookingPageForm).MAX_POINTS_PER_DAY)}"
                                     th:value="${n}" th:text="${n}">1</option>
                         </select>
@@ -117,9 +123,9 @@
                 </div>
                 <div class="range-row" th:each="j : ${#numbers.sequence(0, T(app.itinerary.web.BookingPageForm).MAX_POINTS_PER_DAY - 1)}">
                     <span class="muted point-no" th:text="${j + 1}">1</span>
-                    <input type="time" th:attr="name='dateDays[__IDX__].ranges[' + ${j} + '].start'">
+                    <input type="time" th:attr="name='dateDays[@@IDX@@].ranges[' + ${j} + '].start'">
                     <span>到</span>
-                    <input type="time" th:attr="name='dateDays[__IDX__].ranges[' + ${j} + '].end'">
+                    <input type="time" th:attr="name='dateDays[@@IDX@@].ranges[' + ${j} + '].end'">
                 </div>
             </div>
         </template>
@@ -239,7 +245,7 @@
         var section = document.getElementById('dates-section');
         var nextIndex = container.querySelectorAll('.date-block').length;
         document.getElementById('add-date').addEventListener('click', function () {
-            var html = document.getElementById('date-template').innerHTML.replace(/__IDX__/g, String(nextIndex++));
+            var html = document.getElementById('date-template').innerHTML.replace(/@@IDX@@/g, String(nextIndex++));
             var holder = document.createElement('div');
             holder.innerHTML = html;
             var block = holder.firstElementChild;
@@ -253,6 +259,55 @@
                 base.getFullYear() + '-' + pad(base.getMonth() + 1) + '-' + pad(base.getDate());
             container.appendChild(block);
             initBlock(block);
+        });
+
+        // 星期旁邊的預計日期:範圍是今天到「今天 + 最多開放幾天」(含頭尾),和預約者看得到的範圍一致。
+        // 規則要和伺服器端的 BookingPageForm.weekdayDates 相同:收起時最多列 8 個,
+        // 超過的用「查看更多」展開全部,展開後有「收起」。
+        var LIST_LIMIT = 8;
+
+        // 依目前是展開還是收起,顯示對應的文字與按鈕。
+        function renderDates(span) {
+            var count = parseInt(span.dataset.count, 10) || 0;
+            var open = span.dataset.open === 'true';
+            var button = span.querySelector('.dates-toggle');
+            span.querySelector('.dates-text').textContent = open ? span.dataset.full : span.dataset.summary;
+            button.hidden = count <= LIST_LIMIT;
+            button.textContent = open ? '收起' : '查看更多(共 ' + count + ' 次)';
+        }
+
+        var daysInput = document.getElementById('daysAhead');
+        function refreshWeekdayDates() {
+            var parts = weekly.dataset.today.split('-');
+            var today = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+            var days = Math.max(0, Math.min(parseInt(daysInput.value, 10) || 0, 366));
+            var byDow = {};
+            for (var i = 0; i <= days; i++) {
+                var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
+                var dow = (d.getDay() + 6) % 7 + 1; // 讓週一是 1、週日是 7
+                (byDow[dow] = byDow[dow] || []).push((d.getMonth() + 1) + '/' + d.getDate());
+            }
+            Array.prototype.forEach.call(document.querySelectorAll('.weekday-dates'), function (span) {
+                var list = byDow[span.dataset.dow] || [];
+                span.dataset.count = String(list.length);
+                span.dataset.full = list.length === 0 ? '這段期間沒有' : '下次 ' + list.join(', ');
+                span.dataset.summary = list.length > LIST_LIMIT
+                    ? '下次 ' + list.slice(0, LIST_LIMIT).join(', ') + ' …' : span.dataset.full;
+                // 日期變少、不再需要按鈕時回到收起狀態,免得卡在「展開」。
+                if (list.length <= LIST_LIMIT) {
+                    span.dataset.open = 'false';
+                }
+                renderDates(span);
+            });
+        }
+        daysInput.addEventListener('input', refreshWeekdayDates);
+
+        // 按「查看更多」展開全部日期,再按「收起」縮回去。
+        Array.prototype.forEach.call(document.querySelectorAll('.weekday-dates'), function (span) {
+            span.querySelector('.dates-toggle').addEventListener('click', function () {
+                span.dataset.open = span.dataset.open === 'true' ? 'false' : 'true';
+                renderDates(span);
+            });
         });
 
         // 開放方式:只顯示選中的那一種(沒顯示的仍會送出,所以切換不會弄丟資料)。

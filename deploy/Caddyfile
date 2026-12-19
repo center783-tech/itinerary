@@ -1,0 +1,13 @@
+# Caddy 會自動為 {$DOMAIN} 申請並更新 HTTPS 憑證(Let's Encrypt),並把 HTTP 轉成 HTTPS。
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8080
+
+	# 預約頁與一般頁面都不該被瀏覽器長期快取;靜態檔案由應用程式自己決定。
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

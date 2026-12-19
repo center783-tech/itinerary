@@ -78,7 +78,7 @@
                     <a class="block" th:each="s : ${d.segments}"
                        th:with="o=${s.occurrence}"
                        th:href="${o.busyOnly} ? null : @{/events/{id}(id=${o.eventId})}"
-                       th:style="'--top:' + ${s.top} + ';--h:' + ${s.height} + ';--lane:' + ${s.lane}
+                       th:title="${#temporals.format(o.start, 'HH:mm')} + '–' + ${#temporals.format(o.end, 'HH:mm')} + ' ' + ${o.title}" th:style="'--top:' + ${s.top} + ';--h:' + ${s.height} + ';--lane:' + ${s.lane}
                                  + ';--lanes:' + ${s.lanes} + ';--color:' + ${o.color}">
                         <span class="time"
                               th:text="${#temporals.format(o.start, 'HH:mm')} + '–' + ${#temporals.format(o.end, 'HH:mm')}">09:00</span>
@@ -90,5 +90,26 @@
         </div>
     </section>
 </main>
+<script>
+    // 週/日檢視的時間格很高(24 小時),一進來停在凌晨會看不到活動。
+    // 有活動就捲到最早的那個活動前面一點;沒有活動就捲到早上 7 點。
+    (function () {
+        var body = document.querySelector('.timegrid .grid-body');
+        if (!body) {
+            return;
+        }
+        var minute = 0.8; // 1 分鐘 = 0.8px,要和 app.css 的 --minute 一致
+        var blocks = body.querySelectorAll('.block');
+        var target = 7 * 60 * minute;
+        if (blocks.length) {
+            var top = Infinity;
+            Array.prototype.forEach.call(blocks, function (block) {
+                top = Math.min(top, block.offsetTop);
+            });
+            target = Math.max(0, top - 40);
+        }
+        body.scrollTop = target;
+    })();
+</script>
 </body>
 </html>

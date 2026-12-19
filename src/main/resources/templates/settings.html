@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('手機與提醒')}"></head>
+<body>
+<header th:replace="~{chips :: topbar}"></header>
+<main class="page">
+    <h1>手機與提醒</h1>
+
+    <section id="push-section" th:attr="data-key-url=@{/push/public-key},data-subscribe-url=@{/push/subscribe},data-unsubscribe-url=@{/push/unsubscribe},data-test-url=@{/push/test}">
+        <h2>活動提醒通知</h2>
+        <p class="muted">活動快開始時,手機或電腦會跳出通知;有人預約你的預約頁時也會通知你。
+            每個裝置要各自開啟一次。</p>
+        <p id="push-status" class="muted">檢查中…</p>
+        <p class="row-actions">
+            <button type="button" id="push-enable" hidden>在這個裝置開啟提醒</button>
+            <button type="button" id="push-disable" class="button ghost" hidden>在這個裝置關閉提醒</button>
+            <button type="button" id="push-test" class="button ghost" hidden>傳送測試通知</button>
+        </p>
+        <p class="muted" th:text="'你的帳號目前有 ' + ${subscriptions} + ' 個裝置開啟提醒。'"></p>
+
+        <form method="post" th:action="@{/settings/reminder}" class="inline-form">
+            <p class="notice" th:if="${param.reminderSaved}">已儲存。</p>
+            <p class="error" th:if="${param.reminderError}">不支援這個提醒時間。</p>
+            <label>活動開始前提醒
+                <select name="minutes">
+                    <option th:each="m : ${reminderChoices}" th:value="${m}" th:selected="${m == reminderMinutes}"
+                            th:text="${m == 0} ? '不提醒' : (${m >= 60} ? (${m / 60} + ' 小時前') : (${m} + ' 分鐘前'))">10 分鐘前</option>
+                </select>
+            </label>
+            <button type="submit">儲存</button>
+        </form>
+        <p class="muted">全天活動與只能看忙碌時段的行事曆不會提醒。</p>
+    </section>
+
+    <section>
+        <h2>訂閱到 Google 日曆或 iPhone 日曆</h2>
+        <p class="muted">用下面的網址訂閱後,你在這裡勾選顯示的行事曆,會自動同步到手機或電腦的日曆。
+            這是單向同步:在這裡改行程會更新過去,但在手機日曆改的不會回來。</p>
+        <p class="notice" th:if="${param.regenerated}">已重設。舊的訂閱連結已經失效,請用新的連結重新訂閱。</p>
+        <label>訂閱網址
+            <input type="text" id="ics-url" th:value="${icsUrl}" readonly onfocus="this.select()">
+        </label>
+        <p class="row-actions">
+            <a class="button" th:href="${webcalUrl}">在日曆軟體開啟(iPhone、Mac)</a>
+            <button type="button" class="button ghost" id="copy-ics">複製網址</button>
+            <span class="muted" id="copied" hidden>已複製</span>
+        </p>
+        <details>
+            <summary>各種軟體怎麼訂閱</summary>
+            <ul class="muted">
+                <li>Google 日曆:左側「其他日曆」旁的 + → 「透過網址」,貼上網址。Google 約每幾小時才更新一次。</li>
+                <li>iPhone:設定 → 日曆 → 帳號 → 加入帳號 → 其他 → 加入訂閱的行事曆,貼上網址。</li>
+                <li>Outlook:新增行事曆 → 從網際網路訂閱。</li>
+            </ul>
+        </details>
+        <p class="muted">這個網址等於通行證,拿到的人都看得到你的行程,請不要公開貼出。連結外流時可以重設。</p>
+        <form method="post" th:action="@{/settings/ics/regenerate}"
+              onsubmit="return confirm('重設後舊的訂閱連結會失效,所有已訂閱的軟體都要重新訂閱。確定嗎?')">
+            <button type="submit" class="link danger-text">重設訂閱網址</button>
+        </form>
+    </section>
+</main>
+<script th:src="@{/js/push.js}"></script>
+<script>
+    document.getElementById('copy-ics').addEventListener('click', function () {
+        var input = document.getElementById('ics-url');
+        input.select();
+        var done = function () { document.getElementById('copied').hidden = false; };
+        if (navigator.clipboard) {
+            navigator.clipboard.writeText(input.value).then(done);
+        } else {
+            document.execCommand('copy');
+            done();
+        }
+    });
+</script>
+</body>
+</html>

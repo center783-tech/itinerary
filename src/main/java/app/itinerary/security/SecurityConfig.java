@@ -27,6 +27,10 @@ public class SecurityConfig {
                         .requestMatchers("/login", "/register", "/css/**", "/favicon.ico", "/error").permitAll()
                         // 公開預約頁:任何知道網址的人都能預約,不需要帳號。管理畫面在 /booking,仍需登入。
                         .requestMatchers("/book/**", "/booked/**").permitAll()
+                        // ICS 訂閱:行事曆軟體不會登入,靠網址裡猜不到的代號。
+                        .requestMatchers("/ics/**").permitAll()
+                        // PWA:瀏覽器抓網站清單、Service Worker 與圖示時不會帶登入資訊,而且這些都不含個人資料。
+                        .requestMatchers("/manifest.json", "/sw.js", "/offline.html", "/icons/**", "/js/**").permitAll()
                         .anyRequest().authenticated())
                 .formLogin(form -> form
                         .loginPage("/login")

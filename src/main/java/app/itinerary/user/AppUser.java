@@ -35,6 +35,14 @@ public class AppUser {
     @Column(name = "google_subject", unique = true)
     private String googleSubject;
 
+    /** ICS 訂閱連結的私密代號;還沒產生過就是 null。 */
+    @Column(name = "ics_token")
+    private String icsToken;
+
+    /** 活動開始前幾分鐘推播提醒;0 代表不提醒。 */
+    @Column(name = "reminder_minutes", nullable = false)
+    private int reminderMinutes = 10;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -58,5 +66,9 @@ public class AppUser {
     public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
     public String getGoogleSubject() { return googleSubject; }
     public void setGoogleSubject(String googleSubject) { this.googleSubject = googleSubject; }
+    public String getIcsToken() { return icsToken; }
+    public void setIcsToken(String icsToken) { this.icsToken = icsToken; }
+    public int getReminderMinutes() { return reminderMinutes; }
+    public void setReminderMinutes(int reminderMinutes) { this.reminderMinutes = reminderMinutes; }
     public Instant getCreatedAt() { return createdAt; }
 }

@@ -5,5 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="${title} + ' · Itinerary'">Itinerary</title>
     <link rel="stylesheet" th:href="@{/css/app.css}">
+    <!-- 手機 PWA:可以加到主畫面、像 App 一樣開啟 -->
+    <link rel="manifest" th:href="@{/manifest.json}">
+    <meta name="theme-color" content="#4f7cff">
+    <link rel="icon" type="image/png" th:href="@{/icons/icon-192.png}">
+    <link rel="apple-touch-icon" th:href="@{/icons/apple-touch-icon.png}">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Itinerary">
+    <script th:src="@{/js/pwa.js}" th:attr="data-sw=@{/sw.js}" defer></script>
+    <!-- 給前端 JavaScript 送出 POST 時帶 CSRF 憑證用(推播訂閱) -->
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
 </head>
 </html>

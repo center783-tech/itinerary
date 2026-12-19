@@ -1,0 +1,30 @@
+# 正式環境:在 docker-compose.yml 之外再疊一層,加上自動申請 HTTPS 憑證的反向代理(Caddy)。
+# 用法:docker compose -f docker-compose.yml -f compose.prod.yml up -d --build
+# 需要先把網域指到這台主機,並在 .env 設定 DOMAIN(見 DEPLOY.md)。
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:?在 .env 設定 DOMAIN,例如 calendar.example.com}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data      # 憑證存在這裡,不要刪,不然會一直重新申請而被限流
+      - caddy-config:/config
+
+  app:
+    # 對外只開放 Caddy 的 80 / 443;應用程式本身不直接暴露在網路上。
+    ports: !reset []
+    environment:
+      # 網站走 HTTPS,登入用的 cookie 就只允許經由 HTTPS 傳送。
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+
+volumes:
+  caddy-data:
+  caddy-config:

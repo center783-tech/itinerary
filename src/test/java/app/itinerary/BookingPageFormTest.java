@@ -157,14 +157,63 @@ class BookingPageFormTest {
         assertThat(form.getDateDays().getFirst().getCount()).isEqualTo(1);
     }
 
-    @Test
-    void nextDatesGivesTheNearestDateOfEachWeekdayStartingToday() {
-        // 2030-06-19 是週三:週三就是今天,其他星期往後數。
-        List<LocalDate> dates = BookingPageForm.nextDates(LocalDate.of(2030, 6, 19));
+    private static List<String> summaries(LocalDate today, int days) {
+        return BookingPageForm.weekdayDates(today, days).stream().map(BookingPageForm.WeekdayDates::summary).toList();
+    }
 
-        assertThat(dates).containsExactly(
-                LocalDate.of(2030, 6, 24), LocalDate.of(2030, 6, 25), LocalDate.of(2030, 6, 19),
-                LocalDate.of(2030, 6, 20), LocalDate.of(2030, 6, 21), LocalDate.of(2030, 6, 22),
-                LocalDate.of(2030, 6, 23));
+    @Test
+    void eachWeekdayListsItsDatesWithinTheOpenDays() {
+        // 2026-12-19 是週六。開放 14 天 = 12/19 到 1/2(含頭尾):週一是 12/21 與 12/28。
+        assertThat(summaries(LocalDate.of(2026, 12, 19), 14)).containsExactly(
+                "下次 12/21, 12/28",      // 週一
+                "下次 12/22, 12/29",      // 週二
+                "下次 12/23, 12/30",      // 週三
+                "下次 12/24, 12/31",      // 週四
+                "下次 12/25, 1/1",        // 週五(跨年)
+                "下次 12/19, 12/26, 1/2", // 週六:今天本身算,第 14 天也算
+                "下次 12/20, 12/27");     // 週日
+    }
+
+    @Test
+    void theWindowFollowsTheNumberOfDays() {
+        LocalDate saturday = LocalDate.of(2026, 12, 19);
+
+        // 0 天:只有今天,其他星期都沒有。
+        assertThat(summaries(saturday, 0)).containsExactly(
+                "這段期間沒有", "這段期間沒有", "這段期間沒有", "這段期間沒有", "這段期間沒有", "下次 12/19", "這段期間沒有");
+        // 7 天:剛好一週,今天(週六)與下週六都在範圍內。
+        assertThat(summaries(saturday, 7).get(5)).isEqualTo("下次 12/19, 12/26");
+        // 6 天:下週六是第 7 天,就不在範圍內。
+        assertThat(summaries(saturday, 6).get(5)).isEqualTo("下次 12/19");
+        // 不合理的天數不會出錯。
+        assertThat(summaries(saturday, -5).get(5)).isEqualTo("下次 12/19");
+    }
+
+    @Test
+    void manyDatesAreCollapsedToEightAndTheFullListIsKept() {
+        // 365 天內有 53 個週六:收起時只列前 8 個,完整清單另外保留,給「查看更多」展開用。
+        BookingPageForm.WeekdayDates saturdays = BookingPageForm.weekdayDates(LocalDate.of(2026, 12, 19), 365).get(5);
+
+        assertThat(saturdays.count()).isEqualTo(53);
+        assertThat(saturdays.isMore()).isTrue();
+        assertThat(saturdays.summary()).isEqualTo("下次 12/19, 12/26, 1/2, 1/9, 1/16, 1/23, 1/30, 2/6 …");
+        assertThat(saturdays.full()).startsWith("下次 12/19, 12/26, 1/2").endsWith(" 12/18").doesNotContain("…");
+        assertThat(saturdays.full().substring("下次 ".length()).split(", ")).hasSize(53); // 53 個日期,一個都沒少,逗號隔開
+    }
+
+    @Test
+    void upToEightDatesNeedNoButton() {
+        // 49 天內剛好 8 個週六(第 0、7、…、49 天):全部直接列出,沒有「查看更多」。
+        BookingPageForm.WeekdayDates eight = BookingPageForm.weekdayDates(LocalDate.of(2026, 12, 19), 49).get(5);
+        assertThat(eight.count()).isEqualTo(8);
+        assertThat(eight.isMore()).isFalse();
+        assertThat(eight.summary()).isEqualTo(eight.full()).doesNotContain("…");
+
+        // 再多一週(56 天)就有 9 個,需要按鈕。
+        BookingPageForm.WeekdayDates nine = BookingPageForm.weekdayDates(LocalDate.of(2026, 12, 19), 56).get(5);
+        assertThat(nine.count()).isEqualTo(9);
+        assertThat(nine.isMore()).isTrue();
+        assertThat(nine.summary()).endsWith(" …");
+        assertThat(nine.full()).doesNotContain("…").endsWith(" 2/13");
     }
 }

@@ -8,6 +8,7 @@
         <a th:href="@{/}">日曆</a>
         <a th:href="@{/calendars}">行事曆</a>
         <a th:href="@{/booking}">預約頁</a>
+        <a th:href="@{/settings}">手機與提醒</a>
     </nav>
     <span class="who" th:text="${me.displayName}">名稱</span>
     <form method="post" th:action="@{/logout}"><button type="submit" class="link">登出</button></form>

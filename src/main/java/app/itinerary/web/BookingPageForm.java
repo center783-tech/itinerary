@@ -5,10 +5,8 @@ import app.itinerary.booking.BookingPage;
 import app.itinerary.booking.BookingService;
 import app.itinerary.booking.BookingWindow;
 import app.itinerary.booking.ScheduleMode;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -150,13 +148,46 @@ public class BookingPageForm {
         return form;
     }
 
-    /** 未來 7 天裡每個星期(週一到週日)最近一次的日期,畫面上顯示在星期旁邊。 */
-    public static List<LocalDate> nextDates(LocalDate today) {
-        List<LocalDate> dates = new ArrayList<>();
-        for (int day = 1; day <= 7; day++) {
-            dates.add(today.with(TemporalAdjusters.nextOrSame(DayOfWeek.of(day))));
+    /** 收起時最多列出幾個日期,更多的要按「查看更多」才展開。 */
+    public static final int MAX_LISTED_DATES = 8;
+
+    /**
+     * 一個星期在開放範圍內的預計日期。{@code summary} 是收起時顯示的(最多 {@value #MAX_LISTED_DATES} 個),
+     * {@code full} 是全部;日期超過上限時畫面會多一個「查看更多/收起」按鈕。
+     */
+    public record WeekdayDates(String summary, String full, int count) {
+        public boolean isMore() {
+            return count > MAX_LISTED_DATES;
         }
-        return dates;
+    }
+
+    /**
+     * 每個星期(週一到週日)在「最多開放幾天」的範圍內會出現的所有日期,例如設 14 天、今天是 12/19(週六)時,
+     * 週一是 12/21 和 12/28。範圍是今天到「今天 + 天數」(含頭尾),和預約者實際看得到的時段範圍一致。
+     * 傳回 7 筆,依序是週一到週日。
+     */
+    public static List<WeekdayDates> weekdayDates(LocalDate today, int daysAhead) {
+        int days = Math.max(0, Math.min(daysAhead, 366));
+        List<WeekdayDates> result = new ArrayList<>();
+        for (int dow = 1; dow <= 7; dow++) {
+            List<String> dates = new ArrayList<>();
+            for (LocalDate d = today; !d.isAfter(today.plusDays(days)); d = d.plusDays(1)) {
+                if (d.getDayOfWeek().getValue() == dow) {
+                    dates.add(d.getMonthValue() + "/" + d.getDayOfMonth());
+                }
+            }
+            if (dates.isEmpty()) {
+                result.add(new WeekdayDates("這段期間沒有", "這段期間沒有", 0));
+                continue;
+            }
+            // 日期之間用逗號隔開,例如「下次 12/21, 12/28」。
+            String full = "下次 " + String.join(", ", dates);
+            String summary = dates.size() > MAX_LISTED_DATES
+                    ? "下次 " + String.join(", ", dates.subList(0, MAX_LISTED_DATES)) + " …"
+                    : full;
+            result.add(new WeekdayDates(summary, full, dates.size()));
+        }
+        return result;
     }
 
     /**
@@ -178,7 +209,7 @@ public class BookingPageForm {
     }
 
     /**
-     * @throws IllegalArgumentException 有勾選的星期數量不在範圍內,或缺開始/結束時間
+     * @throws IllegalArgumentException 有勾選的星期(或選了日期的區塊)數量不在範圍內,或缺開始/結束時間
      */
     public BookingService.PageCommand toCommand() {
         normalize();

@@ -5,3 +5,6 @@ spring:
     password: ""
   thymeleaf:
     cache: false
+itinerary:
+  reminders:
+    enabled: false

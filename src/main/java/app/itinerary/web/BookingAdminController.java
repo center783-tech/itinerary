@@ -119,8 +119,9 @@ public class BookingAdminController {
         model.addAttribute("upcoming", upcoming);
         model.addAttribute("calendars", events.editableCalendars(principal.getUserId()));
         model.addAttribute("baseUrl", baseUrl());
-        // 每週模式的每個星期旁邊顯示「下次是幾月幾號」。
-        model.addAttribute("nextDates", BookingPageForm.nextDates(LocalDate.now(clock.withZone(zone))));
+        // 每週模式的每個星期旁邊,列出「最多開放幾天」範圍內預計會有的日期(用表單目前的天數,改了會跟著變)。
+        model.addAttribute("weekdayDates",
+                BookingPageForm.weekdayDates(LocalDate.now(clock.withZone(zone)), form.getDaysAhead()));
         model.addAttribute("today", LocalDate.now(clock.withZone(zone)));
         model.addAttribute("modes", ScheduleMode.values());
         return "booking-form";

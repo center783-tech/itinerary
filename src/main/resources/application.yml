@@ -16,6 +16,15 @@ spring:
   thymeleaf:
     cache: true
 
+itinerary:
+  reminders:
+    enabled: true
+  push:
+    # VAPID 的聯絡方式(mailto: 或 https 網址),推播服務出問題時用來聯絡你。部署時請改成自己的。
+    subject: ${PUSH_SUBJECT:mailto:itinerary@localhost}
+    # 只接受這些推播服務的網址(含子網域),防止伺服器被利用去連內部網路。可用 PUSH_ALLOWED_HOSTS 以逗號加上其他的。
+    allowed-hosts: ${PUSH_ALLOWED_HOSTS:fcm.googleapis.com,updates.push.services.mozilla.com,push.services.mozilla.com,push.apple.com,notify.windows.com}
+
 server:
   forward-headers-strategy: framework
   servlet:

@@ -1,6 +1,9 @@
 package app.itinerary.user;
 
 import app.itinerary.calendar.CalendarService;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -62,6 +65,48 @@ public class UserService {
         users.save(user);
         calendars.createPersonalCalendar(user);
         return user;
+    }
+
+    /** ICS 訂閱連結的代號;第一次用到時才產生。 */
+    @Transactional
+    public String icsToken(Long userId) {
+        AppUser user = users.findById(userId).orElseThrow();
+        if (user.getIcsToken() == null) {
+            user.setIcsToken(newToken());
+        }
+        return user.getIcsToken();
+    }
+
+    /** 重設代號:舊的訂閱連結立刻失效(連結外流時用)。 */
+    @Transactional
+    public String regenerateIcsToken(Long userId) {
+        AppUser user = users.findById(userId).orElseThrow();
+        user.setIcsToken(newToken());
+        return user.getIcsToken();
+    }
+
+    /** 提醒時間可選的分鐘數;0 是不提醒。 */
+    public static final List<Integer> REMINDER_CHOICES = List.of(0, 5, 10, 15, 30, 60, 120, 1440);
+
+    @Transactional(readOnly = true)
+    public int reminderMinutes(Long userId) {
+        return users.findById(userId).orElseThrow().getReminderMinutes();
+    }
+
+    /** @throws IllegalArgumentException 不是可選的分鐘數(不信任表單送來的數字) */
+    @Transactional
+    public void updateReminderMinutes(Long userId, int minutes) {
+        if (!REMINDER_CHOICES.contains(minutes)) {
+            throw new IllegalArgumentException("不支援的提醒時間");
+        }
+        users.findById(userId).orElseThrow().setReminderMinutes(minutes);
+    }
+
+    /** 24 個隨機位元組轉成 32 個網址安全字元,猜不到。 */
+    private static String newToken() {
+        byte[] bytes = new byte[24];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private static String normalizeEmail(String email) {
