@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      # 測試包含 Testcontainers 的真實 MySQL 遷移測試;ubuntu-latest 內建 Docker,不需要額外設定。
+      - name: Test
+        run: chmod +x mvnw && ./mvnw -B verify
