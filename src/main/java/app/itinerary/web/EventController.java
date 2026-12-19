@@ -73,6 +73,7 @@ public class EventController {
         EventService.Access access = events.find(id, principal.getUserId());
         List<CalendarMember> calendars = access.editable() ? events.editableCalendars(principal.getUserId()) : List.of();
         model.addAttribute("calendarName", access.event().getCalendar().getName());
+        model.addAttribute("bookingEvent", access.bookingEvent());
         return page(model, EventForm.from(access.event(), zone), calendars, id, !access.editable());
     }
 

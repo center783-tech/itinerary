@@ -35,11 +35,14 @@ public class EventService {
     }
 
     /** An event plus what the asking user may do with it. */
-    public record Access(Event event, CalendarRole role) {
+    public record Access(Event event, CalendarRole role, boolean bookingEvent) {
+        /** 預約產生的活動一律唯讀:要取消請到預約頁,行事曆上的活動才不會和預約不同步。 */
         public boolean editable() {
-            return role.canEditEvents();
+            return role.canEditEvents() && !bookingEvent;
         }
     }
+
+    private static final String BOOKING_EVENT_LOCKED = "這是預約產生的活動,不能直接修改或刪除,請到預約頁取消預約";
 
     /**
      * Occurrences on the calendars the user can see, for the days firstDay..lastDay inclusive.
@@ -61,8 +64,11 @@ public class EventService {
         Instant to = lastDay.plusDays(1).atStartOfDay(zone).toInstant();
 
         List<Occurrence> result = new ArrayList<>();
+        List<Event> candidates = events.findCandidates(visible.keySet(), from, to);
+        java.util.Set<Long> bookingEvents = candidates.isEmpty() ? java.util.Set.of()
+                : new java.util.HashSet<>(events.bookingEventIds(candidates.stream().map(Event::getId).toList()));
         // 資料庫先粗篩(開始早於範圍結束、且重複或結束晚於範圍開始),重複活動再逐一展開成場次。
-        for (Event event : events.findCandidates(visible.keySet(), from, to)) {
+        for (Event event : candidates) {
             CalendarMember member = visible.get(event.getCalendar().getId());
             // 只能看忙碌時段的成員:時間照給,但標題與地點換成「忙碌」,不洩漏內容。
             boolean busyOnly = member.getRole() == CalendarRole.FREE_BUSY;
@@ -80,7 +86,7 @@ public class EventService {
                         start,
                         end,
                         event.isRecurring(),
-                        member.getRole().canEditEvents(),
+                        member.getRole().canEditEvents() && !bookingEvents.contains(event.getId()),
                         busyOnly);
                 if (occurrence.touchesDays(firstDay, lastDay)) {
                     result.add(occurrence);
@@ -116,7 +122,7 @@ public class EventService {
             throw new AccessDeniedException("只能看到忙碌時段");
         }
         event.getCalendar().getName(); // load the lazy calendar while the session is open
-        return new Access(event, member.getRole());
+        return new Access(event, member.getRole(), events.isBookingEvent(eventId));
     }
 
     /** @throws IllegalArgumentException when the form values do not make a valid event */
@@ -133,6 +139,7 @@ public class EventService {
     public Event update(Long eventId, Long userId, EventCommand command) {
         Event event = events.findById(eventId).orElseThrow(EventService::notFound);
         editableMember(event.getCalendar().getId(), userId);
+        rejectIfBookingEvent(eventId);
         if (!event.getCalendar().getId().equals(command.calendarId())) {
             event.setCalendar(editableMember(command.calendarId(), userId).getCalendar());
         }
@@ -144,7 +151,14 @@ public class EventService {
     public void delete(Long eventId, Long userId) {
         Event event = events.findById(eventId).orElseThrow(EventService::notFound);
         editableMember(event.getCalendar().getId(), userId);
+        rejectIfBookingEvent(eventId);
         events.delete(event);
+    }
+
+    private void rejectIfBookingEvent(Long eventId) {
+        if (events.isBookingEvent(eventId)) {
+            throw new AccessDeniedException(BOOKING_EVENT_LOCKED);
+        }
     }
 
     private CalendarMember editableMember(Long calendarId, Long userId) {

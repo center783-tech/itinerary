@@ -238,13 +238,28 @@ class SharingBookingFlowTest {
         String ownerHtml = body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()));
         org.assertj.core.api.Assertions.assertThat(ownerHtml).contains("預約:預約的人").doesNotContain("預約:我的預約測試頁");
 
-        // 預約頁主人自己預約自己的預約頁:活動本來就在他的行事曆,不能重複畫兩筆。
-        mvc.perform(post("/book/" + slug).session(owner).with(csrf()).param("start", TOMORROW + "T10:00"))
-                .andExpect(redirectedUrlPattern("/booked/*"));
+        // 預約頁主人自己預約自己的預約頁:會出現兩筆(兩筆都顯示):
+        // 行事曆上的預約活動(唯讀)與「我的預約」(連到 /booked,可取消)。
+        String ownBookedUrl = mvc.perform(post("/book/" + slug).session(owner).with(csrf())
+                        .param("start", TOMORROW + "T10:00"))
+                .andExpect(redirectedUrlPattern("/booked/*")).andReturn().getResponse().getRedirectedUrl();
         String ownerAfter = body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()));
-        org.assertj.core.api.Assertions.assertThat(ownerAfter.split("預約:預約頁主人", -1).length - 1)
-                .as("自己預約自己的預約頁只出現一次(活動標題含 chips 與 title 屬性各一次,共兩處文字)").isLessThanOrEqualTo(2);
-        org.assertj.core.api.Assertions.assertThat(ownerAfter).doesNotContain("預約:我的預約測試頁");
+        org.assertj.core.api.Assertions.assertThat(ownerAfter)
+                .contains("預約:預約頁主人").contains("預約:我的預約測試頁").contains("href=\"" + ownBookedUrl + "\"");
+
+        // 行事曆上的預約活動唯讀:能打開看,但不能修改或刪除(只能到預約頁取消),連主人自己也一樣。
+        String eventId = find(ownerAfter, "/events/(\\d+)\"[^>]*>\\s*<span class=\"time\"[^>]*>[^<]*</span>\\s*<span class=\"title\">預約:預約頁主人");
+        String eventPage = body(mvc, get("/events/" + eventId).session(owner));
+        org.assertj.core.api.Assertions.assertThat(eventPage).contains("這是預約產生的活動").doesNotContain("刪除活動");
+        mvc.perform(post("/events/" + eventId).session(owner).with(csrf()).param("title", "亂改")
+                        .param("calendarId", calendarId).param("startDate", TOMORROW.toString())
+                        .param("endDate", TOMORROW.toString()).param("startTime", "09:00").param("endTime", "10:00")
+                        .param("freq", "NONE"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/events/" + eventId + "/delete").session(owner).with(csrf()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
+                .andExpect(content().string(containsString("預約:預約頁主人")));
 
         // 預約取消後,預約者的日曆上也消失。
         mvc.perform(post(bookedUrl + "/cancel").session(guest).with(csrf())).andExpect(status().isOk());

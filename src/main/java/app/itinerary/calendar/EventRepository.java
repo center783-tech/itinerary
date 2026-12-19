@@ -8,6 +8,14 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface EventRepository extends JpaRepository<Event, Long> {
 
+    /** 這個活動是不是預約產生的(有預約指向它)。預約活動只能透過預約頁取消,不能直接修改或刪除。 */
+    @Query("select count(b) > 0 from Booking b where b.eventId = :eventId")
+    boolean isBookingEvent(Long eventId);
+
+    /** 一批活動 id 裡,哪些是預約產生的。 */
+    @Query("select b.eventId from Booking b where b.eventId in :eventIds")
+    List<Long> bookingEventIds(java.util.Collection<Long> eventIds);
+
     /**
      * Events that might show up in [from, to): anything that starts before the window and
      * either repeats or ends after it starts. Repeats are expanded by the caller.

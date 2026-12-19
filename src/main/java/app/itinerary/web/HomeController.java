@@ -82,12 +82,10 @@ public class HomeController {
         java.util.Set<Long> hiddenEvents = bookingService.hiddenEventIds(principal.getUserId());
         List<Occurrence> occurrences = new ArrayList<>(eventService.occurrences(principal.getUserId(), first, last).stream()
                 .filter(o -> !hiddenEvents.contains(o.eventId())).toList());
-        // 自己預約別人的預約頁:這些預約也要看得到(只讀)。如果預約的活動本來就在自己看得到的行事曆上
-        // (例如預約自己的預約頁),就不要重複畫。
-        java.util.Set<Long> shownEvents = new java.util.HashSet<>();
-        occurrences.forEach(o -> shownEvents.add(o.eventId()));
+        // 自己預約別人的預約頁:這些預約也要看得到。如果預約的活動本來就在自己看得到的行事曆上
+        // (例如預約自己的預約頁),會同時出現兩筆:行事曆上的活動(唯讀)與「我的預約」(可查看、取消)。
         bookingService.myBookingOccurrences(principal.getUserId(), first, last).stream()
-                .filter(o -> !shownEvents.contains(o.eventId()) && !hiddenEvents.contains(o.eventId()))
+                .filter(o -> !hiddenEvents.contains(o.eventId()))
                 .forEach(occurrences::add);
         occurrences.sort(java.util.Comparator.comparing(Occurrence::allDay).reversed()
                 .thenComparing(o -> o.start().toInstant())

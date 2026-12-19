@@ -65,6 +65,7 @@
         <button type="submit" class="link">刪除活動</button>
     </form>
     <p class="muted" th:if="${eventId != null and !readOnly}">重複活動的修改與刪除會套用到整個系列。</p>
+    <p class="muted" th:if="${bookingEvent}">這是預約產生的活動,只能查看。要取消請到「預約頁」,取消預約後這個活動會一起刪除。</p>
 </main>
 <script>
     (function () {
