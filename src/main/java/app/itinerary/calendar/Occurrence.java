@@ -20,7 +20,16 @@ public record Occurrence(
         ZonedDateTime end,
         boolean recurring,
         boolean editable,
-        boolean busyOnly) {
+        boolean busyOnly,
+        String link) {
+
+    /** 一般行事曆活動的場次(點下去開活動頁,沒有自訂連結)。 */
+    public Occurrence(Long eventId, Long calendarId, String calendarName, String title, String location,
+                      String color, boolean allDay, ZonedDateTime start, ZonedDateTime end, boolean recurring,
+                      boolean editable, boolean busyOnly) {
+        this(eventId, calendarId, calendarName, title, location, color, allDay, start, end, recurring, editable,
+                busyOnly, null);
+    }
 
     /**
      * 這個場次有沒有碰到 first..last(含)任何一天。

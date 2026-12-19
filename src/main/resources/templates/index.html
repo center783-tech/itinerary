@@ -94,7 +94,7 @@
                 <div class="col" th:each="d : ${days}" th:classappend="${d.today} ? 'today'">
                     <a class="block" th:each="s : ${d.segments}" th:classappend="${s.compact} ? 'short'"
                        th:with="o=${s.occurrence}"
-                       th:href="${o.busyOnly} ? null : @{/events/{id}(id=${o.eventId})}"
+                       th:href="${o.busyOnly} ? null : (${o.link} != null ? @{${o.link}} : @{/events/{id}(id=${o.eventId})})"
                        th:title="${#temporals.format(o.start, 'HH:mm')} + '–' + ${#temporals.format(o.end, 'HH:mm')} + ' ' + ${o.title}" th:style="'--top:' + ${s.top} + ';--h:' + ${s.height} + ';--lane:' + ${s.lane}
                                  + ';--lanes:' + ${s.lanes} + ';--color:' + ${o.color}">
                         <span class="time"

@@ -80,8 +80,18 @@ public class HomeController {
 
         // 側欄取消勾選的預約頁,它的預約活動不畫在日曆上(只是畫面,資料還在)。
         java.util.Set<Long> hiddenEvents = bookingService.hiddenEventIds(principal.getUserId());
-        List<Occurrence> occurrences = eventService.occurrences(principal.getUserId(), first, last).stream()
-                .filter(o -> !hiddenEvents.contains(o.eventId())).toList();
+        List<Occurrence> occurrences = new ArrayList<>(eventService.occurrences(principal.getUserId(), first, last).stream()
+                .filter(o -> !hiddenEvents.contains(o.eventId())).toList());
+        // 自己預約別人的預約頁:這些預約也要看得到(只讀)。如果預約的活動本來就在自己看得到的行事曆上
+        // (例如預約自己的預約頁),就不要重複畫。
+        java.util.Set<Long> shownEvents = new java.util.HashSet<>();
+        occurrences.forEach(o -> shownEvents.add(o.eventId()));
+        bookingService.myBookingOccurrences(principal.getUserId(), first, last).stream()
+                .filter(o -> !shownEvents.contains(o.eventId()) && !hiddenEvents.contains(o.eventId()))
+                .forEach(occurrences::add);
+        occurrences.sort(java.util.Comparator.comparing(Occurrence::allDay).reversed()
+                .thenComparing(o -> o.start().toInstant())
+                .thenComparing(Occurrence::title));
         // 一次查出整段範圍的場次,再分配到每一天的格子,避免每一天各查一次資料庫。
         List<DayView> days = new ArrayList<>();
         for (LocalDate d = first; !d.isAfter(last); d = d.plusDays(1)) {

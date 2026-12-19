@@ -144,6 +144,30 @@ public class BookingService {
         return result;
     }
 
+    /** 預約者自己的預約在日曆上的顏色(不屬於任何行事曆,所以用固定色,和一般行事曆的藍色區分)。 */
+    private static final String MY_BOOKING_COLOR = "#8b5cf6";
+
+    /**
+     * 這個帳號「當預約者」預約的時段,畫成日曆上的場次(只能看、不能改)。
+     * 預約活動本身寫在預約頁主人的行事曆裡,預約者不是那個行事曆的成員、看不到它;
+     * 所以這裡憑預約紀錄直接產生一個場次,標題是「預約:預約頁名稱」(預約頁名稱本來就對預約者公開,
+     * 不會洩漏主人行事曆的內容),點下去是預約者自己的 /booked/{代號} 頁,可在那裡查看與取消。
+     * 不複製任何資料到行事曆,預約取消(預約紀錄被刪除)後自然消失。
+     */
+    @Transactional(readOnly = true)
+    public List<Occurrence> myBookingOccurrences(Long userId, LocalDate firstDay, LocalDate lastDay) {
+        java.time.Instant from = firstDay.atStartOfDay(zone).toInstant();
+        java.time.Instant to = lastDay.plusDays(1).atStartOfDay(zone).toInstant();
+        List<Occurrence> result = new ArrayList<>();
+        for (Booking b : bookings.findByBookerOverlapping(userId, from, to)) {
+            result.add(new Occurrence(
+                    b.getEventId(), null, "我的預約", "預約:" + b.getPage().getTitle(), null, MY_BOOKING_COLOR,
+                    false, b.getStartAt().atZone(zone), b.getEndAt().atZone(zone), false, false, false,
+                    "/booked/" + b.getCancelToken()));
+        }
+        return result;
+    }
+
     // ---------------------------------------------------------------- 首頁側欄:預約活動顯示與否
 
     /** 這個帳號在首頁側欄取消勾選的預約頁 id。 */

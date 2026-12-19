@@ -16,7 +16,7 @@
 </header>
 
 <!-- One event chip, used by month cells and the all-day strip -->
-<a th:fragment="chip(o)" class="chip" th:href="${o.busyOnly} ? null : @{/events/{id}(id=${o.eventId})}"
+<a th:fragment="chip(o)" class="chip" th:href="${o.busyOnly} ? null : (${o.link} != null ? @{${o.link}} : @{/events/{id}(id=${o.eventId})})"
    th:style="'--color:' + ${o.color}" th:classappend="${o.allDay} ? 'allday'">
     <span class="time" th:if="${!o.allDay}" th:text="${#temporals.format(o.start, 'HH:mm')}">09:00</span>
     <span class="title" th:text="${o.title}">標題</span>

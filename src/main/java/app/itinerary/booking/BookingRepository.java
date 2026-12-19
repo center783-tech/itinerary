@@ -29,6 +29,13 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             """)
     Optional<Booking> findByToken(String token);
 
+    /** 這個帳號當預約者的預約中,與 [from, to) 有重疊的(含預約頁,畫日曆要用標題)。 */
+    @Query("""
+            select b from Booking b join fetch b.page
+            where b.bookerUserId = :userId and b.startAt < :to and b.endAt > :from
+            """)
+    List<Booking> findByBookerOverlapping(Long userId, Instant from, Instant to);
+
     @Query("select b.eventId from Booking b where b.page.id in :pageIds")
     List<Long> eventIdsOfPages(java.util.Collection<Long> pageIds);
 

@@ -208,6 +208,51 @@ class SharingBookingFlowTest {
     }
 
     @Test
+    void bookersOwnBookingsShowOnTheirCalendarReadOnly() throws Exception {
+        MockHttpSession owner = signUpAndLogin("flow.mine.owner@example.com", "預約頁主人");
+        MockHttpSession guest = signUpAndLogin("flow.mine.guest@example.com", "預約的人");
+        String calendarId = find(body(mvc, get("/booking/new").session(owner)), "<option value=\"(\\d+)\"");
+        String pageUrl = mvc.perform(createPage(owner, calendarId, "我的預約測試頁"))
+                .andExpect(redirectedUrlPattern("/booking/*")).andReturn().getResponse().getRedirectedUrl();
+        String slug = find(body(mvc, get(pageUrl).session(owner)), "/book/([a-z0-9]{10})");
+        String day = "/?view=day&date=" + TOMORROW;
+
+        // 還沒預約:預約者的日曆上沒有。
+        mvc.perform(get("/").session(guest).param("view", "day").param("date", TOMORROW.toString()))
+                .andExpect(content().string(not(containsString("預約:我的預約測試頁"))));
+
+        String bookedUrl = mvc.perform(post("/book/" + slug).session(guest).with(csrf())
+                        .param("start", TOMORROW + "T09:00"))
+                .andExpect(redirectedUrlPattern("/booked/*")).andReturn().getResponse().getRedirectedUrl();
+
+        // 預約後:預約者自己的日曆出現「預約:預約頁名稱」,連到他自己的預約頁(可查看與取消),
+        // 不是活動編輯頁;預約者看不到主人行事曆的內容(例如「預約:預約的人」那筆活動的標題)。
+        String html = body(mvc, get("/").session(guest).param("view", "day").param("date", TOMORROW.toString()));
+        org.assertj.core.api.Assertions.assertThat(html)
+                .contains("預約:我的預約測試頁").contains("href=\"" + bookedUrl + "\"")
+                .doesNotContain("預約:預約的人").doesNotContainPattern("/events/\\d+");
+        mvc.perform(get("/").session(guest).param("view", "month").param("date", TOMORROW.toString()))
+                .andExpect(content().string(containsString("預約:我的預約測試頁")));
+
+        // 只有預約者自己看得到;主人的日曆照舊顯示完整活動,而且不會重複一筆。
+        String ownerHtml = body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()));
+        org.assertj.core.api.Assertions.assertThat(ownerHtml).contains("預約:預約的人").doesNotContain("預約:我的預約測試頁");
+
+        // 預約頁主人自己預約自己的預約頁:活動本來就在他的行事曆,不能重複畫兩筆。
+        mvc.perform(post("/book/" + slug).session(owner).with(csrf()).param("start", TOMORROW + "T10:00"))
+                .andExpect(redirectedUrlPattern("/booked/*"));
+        String ownerAfter = body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()));
+        org.assertj.core.api.Assertions.assertThat(ownerAfter.split("預約:預約頁主人", -1).length - 1)
+                .as("自己預約自己的預約頁只出現一次(活動標題含 chips 與 title 屬性各一次,共兩處文字)").isLessThanOrEqualTo(2);
+        org.assertj.core.api.Assertions.assertThat(ownerAfter).doesNotContain("預約:我的預約測試頁");
+
+        // 預約取消後,預約者的日曆上也消失。
+        mvc.perform(post(bookedUrl + "/cancel").session(guest).with(csrf())).andExpect(status().isOk());
+        mvc.perform(get("/").session(guest).param("view", "day").param("date", TOMORROW.toString()))
+                .andExpect(content().string(not(containsString("預約:我的預約測試頁"))));
+    }
+
+    @Test
     void sidebarCheckboxHidesAPagesBookingsFromTheCalendar() throws Exception {
         MockHttpSession owner = signUpAndLogin("flow.side.owner@example.com", "側欄主人");
         MockHttpSession guest = signUpAndLogin("flow.side.guest@example.com", "預約的人");
