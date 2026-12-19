@@ -31,6 +31,7 @@
     <p class="muted" th:if="${pages.isEmpty()}">還沒有預約頁。</p>
 
     <p><a class="button" th:if="${canCreate}" th:href="@{/booking/new}">+ 建立預約頁</a></p>
+    <p class="muted" th:unless="${roleAllowsCreate}">你的帳號是一般使用者,不能建立預約頁;需要的話請管理者把你改成「建立者」。</p>
 </main>
 </body>
 </html>

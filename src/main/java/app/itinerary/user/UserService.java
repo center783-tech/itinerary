@@ -28,12 +28,19 @@ public class UserService {
      */
     @Transactional
     public AppUser register(String email, String rawPassword, String displayName) {
+        return register(email, rawPassword, displayName, UserRole.MEMBER);
+    }
+
+    /** 同上,並指定層級。{@code rawPassword} 為 null 代表只用 Google 登入。 */
+    @Transactional
+    public AppUser register(String email, String rawPassword, String displayName, UserRole role) {
         String normalized = normalizeEmail(email);
         if (users.existsByEmailIgnoreCase(normalized)) {
             throw new EmailAlreadyUsedException(normalized);
         }
         AppUser user = new AppUser(normalized, displayName.trim());
-        user.setPasswordHash(passwordEncoder.encode(rawPassword));
+        user.setPasswordHash(rawPassword == null ? null : passwordEncoder.encode(rawPassword));
+        user.setRole(role);
         users.save(user);
         calendars.createPersonalCalendar(user);
         return user;
@@ -49,7 +56,7 @@ public class UserService {
     public AppUser findForGoogle(String subject, String email, boolean emailVerified) {
         var bySubject = users.findByGoogleSubject(subject);
         if (bySubject.isPresent()) {
-            return bySubject.get();
+            return enabledOrReject(bySubject.get());
         }
         if (!emailVerified) {
             // 未驗證的 Email 可能不是本人的,不能拿來綁定別人的帳號。
@@ -57,9 +64,29 @@ public class UserService {
         }
         AppUser existing = users.findByEmailIgnoreCase(normalizeEmail(email))
                 .orElseThrow(() -> new AccountNotProvisionedException(email));
+        enabledOrReject(existing);
         existing.setGoogleSubject(subject);
         existing.setEmailVerified(true);
         return existing;
+    }
+
+    private static AppUser enabledOrReject(AppUser user) {
+        if (!user.isEnabled()) {
+            throw new AccountNotProvisionedException(user.getEmail());
+        }
+        return user;
+    }
+
+    /** 帳號還能不能用(存在且沒有被停用)。每個請求檢查一次,見 {@code AccountStatusInterceptor}。 */
+    @Transactional(readOnly = true)
+    public boolean isActive(Long userId) {
+        return users.findById(userId).map(AppUser::isEnabled).orElse(false);
+    }
+
+    /** 目前的層級(以資料庫為準,不用登入當下記住的)。 */
+    @Transactional(readOnly = true)
+    public UserRole role(Long userId) {
+        return users.findById(userId).map(AppUser::getRole).orElse(UserRole.MEMBER);
     }
 
     /** 登入成功時呼叫:管理者用 SQL 新增的帳號還沒有個人行事曆,第一次登入時補建。 */

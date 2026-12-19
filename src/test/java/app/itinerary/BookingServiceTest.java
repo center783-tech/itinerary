@@ -16,6 +16,7 @@ import app.itinerary.calendar.EventCommand;
 import app.itinerary.calendar.EventService;
 import app.itinerary.calendar.RecurrenceFreq;
 import app.itinerary.user.AppUser;
+import app.itinerary.user.UserRole;
 import app.itinerary.user.UserService;
 import java.time.Clock;
 import java.time.Instant;
@@ -67,7 +68,7 @@ class BookingServiceTest {
 
     /** 週一到週五各三個預約點 09–10、10–11、11–12,至少提前 2 小時,開放 14 天。 */
     private BookingPage newPage(String email) {
-        owner = users.register(email, "secret-pass", "主人");
+        owner = users.register(email, "secret-pass", "主人", UserRole.CREATOR);
         calendarId = calendars.calendarList(owner.getId()).getFirst().getCalendar().getId();
         List<BookingWindow> weekdays = IntStream.rangeClosed(1, 5).boxed()
                 .flatMap(d -> IntStream.of(9, 10, 11)
@@ -291,6 +292,43 @@ class BookingServiceTest {
     }
 
     @Test
+    void allUsersEditIncludesAccountsAddedLaterAndOnlyTheCreatorTogglesIt() {
+        BookingPage page = newPage("b22@example.com");
+        AppUser member = users.register("b22-member@example.com", "secret-pass", "一般");
+        assertThatThrownBy(() -> bookings.getManageable(page.getId(), member.getId()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> bookings.setAllUsersEdit(page.getId(), member.getId(), true))
+                .isInstanceOf(ResponseStatusException.class);
+
+        bookings.setAllUsersEdit(page.getId(), owner.getId(), true);
+        AppUser later = users.register("b22-later@example.com", "secret-pass", "之後才加入");
+        assertThat(bookings.getManageable(page.getId(), member.getId()).getId()).isEqualTo(page.getId());
+        assertThat(bookings.pagesOf(later.getId())).extracting(BookingPage::getId).containsExactly(page.getId());
+        assertThat(bookings.pagesOf(owner.getId())).hasSize(1); // 建立者自己的頁面不會重複列出
+        // 開放所有人後,共用編輯者仍然不能加人或切換這個選項。
+        assertThatThrownBy(() -> bookings.setAllUsersEdit(page.getId(), member.getId(), false))
+                .isInstanceOf(ResponseStatusException.class);
+
+        bookings.setAllUsersEdit(page.getId(), owner.getId(), false);
+        assertThat(bookings.pagesOf(later.getId())).isEmpty();
+    }
+
+    @Test
+    void onlyCreatorsAndAdminsCanCreateBookingPages() {
+        AppUser member = users.register("b23-member@example.com", "secret-pass", "一般");
+        AppUser admin = users.register("b23-admin@example.com", "secret-pass", "管理員", UserRole.ADMIN);
+        List<BookingWindow> windows = List.of(new BookingWindow(2, LocalTime.of(9, 0), LocalTime.of(10, 0)));
+        Long memberCalendar = calendars.calendarList(member.getId()).getFirst().getCalendar().getId();
+        Long adminCalendar = calendars.calendarList(admin.getId()).getFirst().getCalendar().getId();
+
+        assertThatThrownBy(() -> bookings.createPage(member.getId(),
+                new PageCommand(memberCalendar, "不行", null, 2, 14, true, windows)))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThat(bookings.createPage(admin.getId(),
+                new PageCommand(adminCalendar, "可以", null, 2, 14, true, windows)).getId()).isNotNull();
+    }
+
+    @Test
     void coEditorCanDeleteThePageAndCanLeave() {
         BookingPage page = newPage("b21@example.com");
         AppUser editor = users.register("b21-editor@example.com", "secret-pass", "編輯者");
@@ -479,7 +517,7 @@ class BookingServiceTest {
     }
 
     private BookingPage pageWith(String email, List<BookingWindow> windows) {
-        owner = users.register(email, "secret-pass", "主人");
+        owner = users.register(email, "secret-pass", "主人", UserRole.CREATOR);
         calendarId = calendars.calendarList(owner.getId()).getFirst().getCalendar().getId();
         return bookings.createPage(owner.getId(), new PageCommand(calendarId, "自由", null, 2, 14, true, windows));
     }
@@ -517,7 +555,7 @@ class BookingServiceTest {
 
     @Test
     void overlappingPointsOnTheSameDayAreRejectedButDifferentDaysMayShareTimes() {
-        owner = users.register("f3@example.com", "secret-pass", "主人");
+        owner = users.register("f3@example.com", "secret-pass", "主人", UserRole.CREATOR);
         calendarId = calendars.calendarList(owner.getId()).getFirst().getCalendar().getId();
 
         assertThatThrownBy(() -> bookings.createPage(owner.getId(), new PageCommand(calendarId, "t", null, 2, 14, true,

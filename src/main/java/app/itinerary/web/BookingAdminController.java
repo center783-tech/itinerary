@@ -8,6 +8,7 @@ import app.itinerary.calendar.CalendarMember;
 import app.itinerary.calendar.EventService;
 import app.itinerary.security.ItineraryPrincipal;
 import app.itinerary.user.AppUser;
+import app.itinerary.user.UserService;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -34,8 +35,11 @@ public class BookingAdminController {
     private final EventService events;
     private final Clock clock;
     private final ZoneId zone;
+    private final UserService users;
 
-    public BookingAdminController(BookingService bookings, EventService events, Clock clock, ZoneId zone) {
+    public BookingAdminController(BookingService bookings, EventService events, Clock clock, ZoneId zone,
+                                  UserService users) {
+        this.users = users;
         this.bookings = bookings;
         this.events = events;
         this.clock = clock;
@@ -47,14 +51,16 @@ public class BookingAdminController {
         model.addAttribute("me", principal);
         model.addAttribute("pages", bookings.pagesOf(principal.getUserId()));
         model.addAttribute("baseUrl", baseUrl());
-        model.addAttribute("canCreate", !events.editableCalendars(principal.getUserId()).isEmpty());
+        boolean roleAllows = users.role(principal.getUserId()).canCreateBookingPages();
+        model.addAttribute("roleAllowsCreate", roleAllows);
+        model.addAttribute("canCreate", roleAllows && !events.editableCalendars(principal.getUserId()).isEmpty());
         return "booking-list";
     }
 
     @GetMapping("/booking/new")
     String newForm(@AuthenticationPrincipal ItineraryPrincipal principal, Model model) {
         List<CalendarMember> calendars = events.editableCalendars(principal.getUserId());
-        if (calendars.isEmpty()) {
+        if (calendars.isEmpty() || !users.role(principal.getUserId()).canCreateBookingPages()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         return form(model, principal, BookingPageForm.defaults(calendars.getFirst().getCalendar().getId()), null, List.of());
@@ -130,6 +136,15 @@ public class BookingAdminController {
     String removeEditor(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id,
                         @PathVariable Long userId) {
         bookings.removeEditor(id, principal.getUserId(), userId);
+        return "redirect:/booking/" + id + "#editors";
+    }
+
+    @PostMapping("/booking/{id}/editors/all")
+    String allUsersEdit(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id,
+                        @RequestParam boolean enabled, RedirectAttributes redirect) {
+        bookings.setAllUsersEdit(id, principal.getUserId(), enabled);
+        redirect.addFlashAttribute("editorMessage", enabled
+                ? "所有帳號(包含之後新增的)現在都是共用編輯者" : "已取消「所有帳號都是共用編輯者」");
         return "redirect:/booking/" + id + "#editors";
     }
 

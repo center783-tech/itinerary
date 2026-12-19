@@ -1,0 +1,152 @@
+package app.itinerary;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import app.itinerary.user.AppUser;
+import app.itinerary.user.AppUserRepository;
+import app.itinerary.user.UserRole;
+import app.itinerary.user.UserService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+/** 管理員後台:新增帳號、層級、重設密碼、停用。 */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AdminFlowTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired UserService accountService;
+    @Autowired AppUserRepository users;
+
+    private MockHttpSession login(String email, String password) throws Exception {
+        MvcResult result = mvc.perform(post("/login").with(csrf()).param("email", email).param("password", password))
+                .andReturn();
+        assertThat(result.getResponse().getRedirectedUrl()).as("登入 " + email).isEqualTo("/");
+        return (MockHttpSession) result.getRequest().getSession(false);
+    }
+
+    private MockHttpSession account(String email, String name, UserRole role) throws Exception {
+        TestAccounts.create(accountService, email, name, role);
+        return login(email, "correct-horse");
+    }
+
+    private Long idOf(String email) {
+        return users.findByEmailIgnoreCase(email).orElseThrow().getId();
+    }
+
+    private String body(String url, MockHttpSession session) throws Exception {
+        return mvc.perform(get(url).session(session)).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void onlyAdminsSeeTheBackOffice() throws Exception {
+        MockHttpSession admin = account("admin.a1@example.com", "管理員一", UserRole.ADMIN);
+        MockHttpSession creator = account("admin.a1.creator@example.com", "建立者一", UserRole.CREATOR);
+
+        assertThat(body("/admin/users", admin)).contains("帳號管理").contains("admin.a1.creator@example.com");
+        assertThat(body("/", admin)).contains("href=\"/admin/users\"");
+        mvc.perform(get("/admin/users").session(creator)).andExpect(status().isNotFound());
+        mvc.perform(post("/admin/users").session(creator).with(csrf())
+                        .param("email", "sneaky@example.com").param("displayName", "偷建").param("role", "ADMIN"))
+                .andExpect(status().isNotFound());
+        assertThat(body("/", creator)).doesNotContain("/admin/users");
+        assertThat(users.findByEmailIgnoreCase("sneaky@example.com")).isEmpty();
+    }
+
+    @Test
+    void adminCreatesAMemberWhoCannotCreateBookingPagesUntilPromoted() throws Exception {
+        MockHttpSession admin = account("admin.a2@example.com", "管理員二", UserRole.ADMIN);
+        mvc.perform(post("/admin/users").session(admin).with(csrf())
+                        .param("email", " Admin.A2.Member@Example.com ").param("displayName", "新朋友")
+                        .param("password", "member-pass").param("role", "MEMBER"))
+                .andExpect(redirectedUrl("/admin/users"))
+                .andExpect(flash().attribute("message", containsString("admin.a2.member@example.com")));
+        mvc.perform(post("/admin/users").session(admin).with(csrf())
+                        .param("email", "admin.a2.member@example.com").param("displayName", "重複")
+                        .param("password", "member-pass").param("role", "MEMBER"))
+                .andExpect(flash().attribute("error", containsString("已經有帳號")));
+        mvc.perform(post("/admin/users").session(admin).with(csrf())
+                        .param("email", "admin.a2.short@example.com").param("displayName", "短密碼")
+                        .param("password", "short").param("role", "MEMBER"))
+                .andExpect(flash().attribute("error", containsString("密碼至少")));
+
+        MockHttpSession member = login("admin.a2.member@example.com", "member-pass");
+        assertThat(body("/booking", member)).contains("不能建立預約頁").doesNotContain("/booking/new");
+        mvc.perform(get("/booking/new").session(member)).andExpect(status().isForbidden());
+        mvc.perform(post("/booking").session(member).with(csrf()).param("title", "偷建"))
+                .andExpect(status().isForbidden());
+
+        // 升為建立者:同一個登入狀態下一個請求就生效(權限以資料庫為準)。
+        mvc.perform(post("/admin/users/" + idOf("admin.a2.member@example.com") + "/role").session(admin).with(csrf())
+                .param("role", "CREATOR")).andExpect(flash().attribute("message", "已變更層級"));
+        mvc.perform(get("/booking/new").session(member)).andExpect(status().isOk());
+    }
+
+    @Test
+    void googleOnlyAccountHasNoPassword() throws Exception {
+        MockHttpSession admin = account("admin.a3@example.com", "管理員三", UserRole.ADMIN);
+        mvc.perform(post("/admin/users").session(admin).with(csrf())
+                .param("email", "admin.a3.google@example.com").param("displayName", "只用 Google")
+                .param("password", "").param("role", "CREATOR"));
+        AppUser created = users.findByEmailIgnoreCase("admin.a3.google@example.com").orElseThrow();
+        assertThat(created.getPasswordHash()).isNull();
+        assertThat(created.getRole()).isEqualTo(UserRole.CREATOR);
+        assertThat(body("/admin/users", admin)).contains("只用 Google");
+    }
+
+    @Test
+    void disablingLogsTheAccountOutAndBlocksLogin() throws Exception {
+        MockHttpSession admin = account("admin.a4@example.com", "管理員四", UserRole.ADMIN);
+        MockHttpSession friend = account("admin.a4.friend@example.com", "朋友四", UserRole.MEMBER);
+        Long friendId = idOf("admin.a4.friend@example.com");
+
+        mvc.perform(post("/admin/users/" + friendId + "/enabled").session(admin).with(csrf()).param("enabled", "false"))
+                .andExpect(flash().attribute("message", "已停用帳號"));
+        mvc.perform(get("/").session(friend)).andExpect(redirectedUrl("/login?disabled"));
+        mvc.perform(post("/login").with(csrf()).param("email", "admin.a4.friend@example.com")
+                .param("password", "correct-horse")).andExpect(redirectedUrl("/login?error"));
+
+        mvc.perform(post("/admin/users/" + friendId + "/enabled").session(admin).with(csrf()).param("enabled", "true"));
+        login("admin.a4.friend@example.com", "correct-horse");
+    }
+
+    @Test
+    void resetPasswordAndSelfProtection() throws Exception {
+        MockHttpSession admin = account("admin.a5@example.com", "管理員五", UserRole.ADMIN);
+        account("admin.a5.friend@example.com", "朋友五", UserRole.MEMBER);
+        Long adminId = idOf("admin.a5@example.com");
+
+        mvc.perform(post("/admin/users/" + idOf("admin.a5.friend@example.com") + "/password").session(admin).with(csrf())
+                .param("password", "brand-new-pass")).andExpect(flash().attribute("message", "已重設密碼"));
+        login("admin.a5.friend@example.com", "brand-new-pass");
+
+        mvc.perform(post("/admin/users/" + adminId + "/role").session(admin).with(csrf()).param("role", "MEMBER"))
+                .andExpect(flash().attribute("error", "不能變更自己的層級"));
+        mvc.perform(post("/admin/users/" + adminId + "/enabled").session(admin).with(csrf()).param("enabled", "false"))
+                .andExpect(flash().attribute("error", "不能停用自己"));
+        assertThat(users.findById(adminId).orElseThrow().getRole()).isEqualTo(UserRole.ADMIN);
+    }
+
+    @Test
+    void demotedAdminLosesAccessImmediately() throws Exception {
+        MockHttpSession first = account("admin.a6@example.com", "管理員六", UserRole.ADMIN);
+        MockHttpSession second = account("admin.a6.second@example.com", "管理員六之二", UserRole.ADMIN);
+        mvc.perform(post("/admin/users/" + idOf("admin.a6.second@example.com") + "/role").session(first).with(csrf())
+                .param("role", "CREATOR"));
+        mvc.perform(get("/admin/users").session(second)).andExpect(status().isNotFound());
+    }
+}

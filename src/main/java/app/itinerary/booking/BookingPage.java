@@ -70,6 +70,10 @@ public class BookingPage {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    /** 所有帳號(包含之後新增的)都是共用編輯者。只有建立者能切換。 */
+    @Column(name = "all_users_edit", nullable = false)
+    private boolean allUsersEdit;
+
     /** 開放方式:每週固定,或指定日期。兩種設定都保留,只有被選到的那一種會產生可預約時段。 */
     @Enumerated(EnumType.STRING)
     @Column(name = "schedule_mode", nullable = false, length = 10)
@@ -117,6 +121,8 @@ public class BookingPage {
     public int getPerUserLimit() { return perUserLimit; }
     public void setPerUserLimit(int perUserLimit) { this.perUserLimit = perUserLimit; }
     public boolean isEnabled() { return enabled; }
+    public boolean isAllUsersEdit() { return allUsersEdit; }
+    public void setAllUsersEdit(boolean allUsersEdit) { this.allUsersEdit = allUsersEdit; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public ScheduleMode getMode() { return mode; }
     public void setMode(ScheduleMode mode) { this.mode = mode; }

@@ -29,9 +29,11 @@ public interface BookingPageRepository extends JpaRepository<BookingPage, Long> 
     @Query("select p from BookingPage p join fetch p.owner join fetch p.calendar where p.owner.id = :ownerId order by p.id")
     List<BookingPage> findByOwner(Long ownerId);
 
+    /** 別人建立、但這個人能管理的預約頁:被加為共用編輯者,或預約頁開放所有帳號編輯。 */
     @Query("select p from BookingPage p join fetch p.owner join fetch p.calendar"
-            + " where exists (select 1 from BookingPageEditor e where e.page = p and e.user.id = :userId) order by p.id")
-    List<BookingPage> findByEditor(Long userId);
+            + " where p.owner.id <> :userId and (p.allUsersEdit = true"
+            + " or exists (select 1 from BookingPageEditor e where e.page = p and e.user.id = :userId)) order by p.id")
+    List<BookingPage> findSharedWith(Long userId);
 
     boolean existsBySlug(String slug);
 }

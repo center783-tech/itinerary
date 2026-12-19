@@ -171,6 +171,12 @@
         <p class="muted">共用編輯者可以修改這個預約頁的設定、取消預約,也可以刪除整個預約頁。只有建立者能加入或移除共用編輯者。其他登入的人只能預約。</p>
         <p class="notice" th:if="${editorMessage}" th:text="${editorMessage}"></p>
         <p class="error" th:if="${editorError}" th:text="${editorError}"></p>
+        <form th:if="${isOwner}" method="post" th:action="@{/booking/{id}/editors/all(id=${page.id})}" class="inline-form">
+            <input type="hidden" name="enabled" th:value="${!page.allUsersEdit}">
+            <button type="submit" th:class="${page.allUsersEdit} ? 'button ghost' : null"
+                    th:text="${page.allUsersEdit} ? '取消「所有帳號都是共用編輯者」' : '讓所有帳號都成為共用編輯者'">全部加入</button>
+        </form>
+        <p class="notice" th:if="${page.allUsersEdit}">所有帳號(包含之後新增的帳號)都是這個預約頁的共用編輯者。</p>
         <ul class="rows">
             <li>
                 <span><strong th:text="${page.owner.displayName}">建立者</strong>

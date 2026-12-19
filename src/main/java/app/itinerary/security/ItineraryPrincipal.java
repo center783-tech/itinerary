@@ -1,6 +1,7 @@
 package app.itinerary.security;
 
 import app.itinerary.user.AppUser;
+import app.itinerary.user.UserRole;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -17,13 +18,13 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
  */
 public class ItineraryPrincipal implements UserDetails, OidcUser {
 
-    private static final List<GrantedAuthority> AUTHORITIES = List.of(new SimpleGrantedAuthority("ROLE_USER"));
-
     private final Long userId;
     private final String email;
     private final String displayName;
     private final String passwordHash;
     private final OidcUser oidcUser;
+    private final UserRole role;
+    private final boolean enabled;
 
     private ItineraryPrincipal(AppUser user, OidcUser oidcUser) {
         this.userId = user.getId();
@@ -31,6 +32,8 @@ public class ItineraryPrincipal implements UserDetails, OidcUser {
         this.displayName = user.getDisplayName();
         this.passwordHash = user.getPasswordHash();
         this.oidcUser = oidcUser;
+        this.role = user.getRole();
+        this.enabled = user.isEnabled();
     }
 
     public static ItineraryPrincipal forPassword(AppUser user) {
@@ -44,9 +47,18 @@ public class ItineraryPrincipal implements UserDetails, OidcUser {
     public Long getUserId() { return userId; }
     public String getEmail() { return email; }
     public String getDisplayName() { return displayName; }
+    /** 登入當下的層級,只拿來決定導覽列要不要顯示「帳號管理」;真正的權限檢查一律查資料庫。 */
+    public UserRole getRole() { return role; }
+    public boolean isAdmin() { return role == UserRole.ADMIN; }
 
     @Override
-    public Collection<? extends GrantedAuthority> getAuthorities() { return AUTHORITIES; }
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        return List.of(new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_" + role.name()));
+    }
+
+    /** 停用的帳號用密碼登入時,Spring Security 會拒絕。 */
+    @Override
+    public boolean isEnabled() { return enabled; }
 
     @Override
     public String getPassword() { return passwordHash; }

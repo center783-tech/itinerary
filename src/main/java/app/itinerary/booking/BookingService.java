@@ -134,11 +134,11 @@ public class BookingService {
     // 三種角色:建立者(booking_page.owner_id)、共用編輯者(booking_page_editor)、一般使用者(只能預約)。
     // 建立者與共用編輯者都能修改設定、取消預約、刪除預約頁;只有建立者能管理共用編輯者與更換行事曆。
 
-    /** 自己建立的預約頁,加上被加為共用編輯者的預約頁。 */
+    /** 自己建立的預約頁,加上被加為共用編輯者(或開放所有帳號編輯)的預約頁。 */
     @Transactional(readOnly = true)
     public List<BookingPage> pagesOf(Long userId) {
         List<BookingPage> result = new ArrayList<>(pages.findByOwner(userId));
-        result.addAll(pages.findByEditor(userId));
+        result.addAll(pages.findSharedWith(userId));
         return result;
     }
 
@@ -161,7 +161,8 @@ public class BookingService {
     /** 這個人是不是建立者或共用編輯者。 */
     @Transactional(readOnly = true)
     public boolean canManage(BookingPage page, Long userId) {
-        return page.getOwner().getId().equals(userId) || editors.isEditor(page.getId(), userId);
+        return page.getOwner().getId().equals(userId) || page.isAllUsersEdit()
+                || editors.isEditor(page.getId(), userId);
     }
 
     @Transactional(readOnly = true)
@@ -190,6 +191,15 @@ public class BookingService {
         return user;
     }
 
+    /**
+     * 建立者切換「所有帳號都是共用編輯者」。打開時是動態的:之後才新增的帳號也自動算在內,
+     * 不會一筆筆寫進 booking_page_editor;關掉後只剩個別加入的共用編輯者。
+     */
+    @Transactional
+    public void setAllUsersEdit(Long pageId, Long ownerId, boolean allUsersEdit) {
+        getOwned(pageId, ownerId).setAllUsersEdit(allUsersEdit);
+    }
+
     /** 建立者移除共用編輯者。 */
     @Transactional
     public void removeEditor(Long pageId, Long ownerId, Long editorUserId) {
@@ -206,6 +216,9 @@ public class BookingService {
     @Transactional
     public BookingPage createPage(Long userId, PageCommand command) {
         AppUser owner = users.findById(userId).orElseThrow(BookingService::notFound);
+        if (!owner.getRole().canCreateBookingPages()) {
+            throw new AccessDeniedException("只有建立者或管理員可以建立預約頁");
+        }
         BookingPage page = new BookingPage(owner, editableCalendar(command.calendarId(), userId), newSlug());
         apply(page, command);
         return pages.save(page);

@@ -282,6 +282,17 @@ class SharingBookingFlowTest {
         mvc.perform(get(bookedUrl).session(editor)).andExpect(status().isOk());
         org.assertj.core.api.Assertions.assertThat(body(mvc, get(pageUrl).session(editor))).contains("一般丙");
 
+        // 「讓所有帳號都成為共用編輯者」:只有建立者能切換,打開後一般使用者也能管理。
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get(pageUrl).session(owner))).contains("讓所有帳號都成為共用編輯者");
+        mvc.perform(post(pageUrl + "/editors/all").session(editor).with(csrf()).param("enabled", "true"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(pageUrl + "/editors/all").session(owner).with(csrf()).param("enabled", "true"))
+                .andExpect(redirectedUrl(pageUrl + "#editors"));
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get(pageUrl).session(regular)))
+                .contains("所有帳號(包含之後新增的帳號)都是這個預約頁的共用編輯者");
+        mvc.perform(post(pageUrl + "/editors/all").session(owner).with(csrf()).param("enabled", "false"));
+        mvc.perform(get(pageUrl).session(regular)).andExpect(status().isNotFound());
+
         // 編輯者可以刪除整個預約頁。
         mvc.perform(post(pageUrl + "/delete").session(editor).with(csrf())).andExpect(redirectedUrl("/booking"));
         mvc.perform(get(pageUrl).session(owner)).andExpect(status().isNotFound());

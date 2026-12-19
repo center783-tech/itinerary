@@ -1,0 +1,78 @@
+package app.itinerary.web;
+
+import app.itinerary.security.ItineraryPrincipal;
+import app.itinerary.user.AccountAdminService;
+import app.itinerary.user.AppUser;
+import app.itinerary.user.UserRole;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+/** 管理員後台:帳號管理。不是管理員的人一律 404(由 {@link AccountAdminService} 檢查)。 */
+@Controller
+public class AdminController {
+
+    private final AccountAdminService admin;
+
+    public AdminController(AccountAdminService admin) {
+        this.admin = admin;
+    }
+
+    @GetMapping("/admin/users")
+    String users(@AuthenticationPrincipal ItineraryPrincipal me, Model model) {
+        model.addAttribute("me", me);
+        model.addAttribute("users", admin.list(me.getUserId()));
+        model.addAttribute("roles", UserRole.values());
+        model.addAttribute("minPassword", AccountAdminService.MIN_PASSWORD);
+        return "admin-users";
+    }
+
+    @PostMapping("/admin/users")
+    String create(@AuthenticationPrincipal ItineraryPrincipal me, @RequestParam String email,
+                  @RequestParam String displayName, @RequestParam(required = false) String password,
+                  @RequestParam UserRole role, RedirectAttributes redirect) {
+        try {
+            AppUser user = admin.create(me.getUserId(), email, displayName, password, role);
+            redirect.addFlashAttribute("message", "已新增帳號 " + user.getEmail() + "(" + role.getLabel() + ")");
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("error", e.getMessage());
+            redirect.addFlashAttribute("draftEmail", email);
+            redirect.addFlashAttribute("draftName", displayName);
+            redirect.addFlashAttribute("draftRole", role);
+        }
+        return "redirect:/admin/users";
+    }
+
+    @PostMapping("/admin/users/{id}/role")
+    String role(@AuthenticationPrincipal ItineraryPrincipal me, @PathVariable Long id, @RequestParam UserRole role,
+                RedirectAttributes redirect) {
+        return run(redirect, "已變更層級", () -> admin.changeRole(me.getUserId(), id, role));
+    }
+
+    @PostMapping("/admin/users/{id}/password")
+    String password(@AuthenticationPrincipal ItineraryPrincipal me, @PathVariable Long id,
+                    @RequestParam String password, RedirectAttributes redirect) {
+        return run(redirect, "已重設密碼", () -> admin.resetPassword(me.getUserId(), id, password));
+    }
+
+    @PostMapping("/admin/users/{id}/enabled")
+    String enabled(@AuthenticationPrincipal ItineraryPrincipal me, @PathVariable Long id,
+                   @RequestParam boolean enabled, RedirectAttributes redirect) {
+        return run(redirect, enabled ? "已啟用帳號" : "已停用帳號", () -> admin.setEnabled(me.getUserId(), id, enabled));
+    }
+
+    private static String run(RedirectAttributes redirect, String done, Runnable action) {
+        try {
+            action.run();
+            redirect.addFlashAttribute("message", done);
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("error", e.getMessage());
+        }
+        return "redirect:/admin/users";
+    }
+}

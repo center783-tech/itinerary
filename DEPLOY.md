@@ -40,7 +40,7 @@ cp .env.example .env
 docker compose -f docker-compose.yml -f compose.prod.yml up -d --build
 ```
 
-第一次會建置映像並下載,需要幾分鐘。完成後照下面「新增帳號」建立第一個帳號,再用瀏覽器開 `https://你的網域` 登入。
+第一次會建置映像並下載,需要幾分鐘。完成後照下面「新增帳號」建立第一個管理員,再用瀏覽器開 `https://你的網域` 登入。
 憑證由 Caddy 自動申請與更新,你不用管。
 
 查看狀態與紀錄:
@@ -55,12 +55,22 @@ docker compose -f docker-compose.yml -f compose.prod.yml logs -f app
 
 ## 新增帳號
 
-網站沒有註冊功能,帳號一律由管理者在資料庫新增。
+網站沒有註冊功能。帳號由**管理員**在網站的「帳號管理」頁(`/admin/users`)新增;只有第一個管理員要用 SQL 建立。
 
-**1. 產生密碼雜湊。** 資料庫只存雜湊,不存密碼本身。用 Docker 產生(把「朋友的密碼」換掉,至少 8 個字元):
+帳號有三種層級:
+
+| 層級 | 可以做什麼 |
+| --- | --- |
+| 管理員(`ADMIN`) | 帳號管理(新增帳號、改層級、重設密碼、停用/啟用),也能建立預約頁 |
+| 建立者(`CREATOR`) | 建立預約頁 |
+| 一般使用者(`MEMBER`) | 不能建立預約頁,只能預約;被加為某個預約頁的共用編輯者時可以管理那個預約頁 |
+
+### 建立第一個管理員(只做一次)
+
+**1. 產生密碼雜湊。** 資料庫只存雜湊,不存密碼本身。用 Docker 產生(把「你的密碼」換掉,至少 8 個字元):
 
 ```bash
-docker run --rm httpd:2.4-alpine sh -c "htpasswd -nbBC 10 x '朋友的密碼' | cut -d: -f2"
+docker run --rm httpd:2.4-alpine sh -c "htpasswd -nbBC 10 x '你的密碼' | cut -d: -f2"
 ```
 
 會印出一串 `$2y$10$` 開頭的文字,整串複製起來。
@@ -78,19 +88,25 @@ docker compose exec db sh -c 'mysql -uitinerary -p"$MYSQL_PASSWORD" itinerary'
 ```
 
 ```sql
-INSERT INTO app_user (email, password_hash, display_name, email_verified, created_at)
-VALUES ('friend@example.com', '$2y$10$...', '朋友的名字', TRUE, UTC_TIMESTAMP(6));
+INSERT INTO app_user (email, password_hash, display_name, email_verified, role, created_at)
+VALUES ('you@example.com', '$2y$10$...', '你的名字', TRUE, 'ADMIN', UTC_TIMESTAMP(6));
 ```
 
-對方第一次登入時會自動建立個人行事曆。
-
-**只用 Google 登入的人**:`password_hash` 填 `NULL`(不加引號),Email 填對方的 Google 帳號 Email。對方第一次按「使用 Google 帳號登入」時會自動綁定。沒有事先建立帳號的 Google 帳號一律無法登入。
-
-**重設密碼**:照第 1 步產生新雜湊,再執行
+已經有帳號的話,直接升為管理員:
 
 ```sql
-UPDATE app_user SET password_hash = '$2y$10$...' WHERE email = 'friend@example.com';
+UPDATE app_user SET role = 'ADMIN' WHERE email = 'you@example.com';
 ```
+
+登入後上方導覽列會出現「帳號管理」(層級是登入當下決定導覽列的,剛用 SQL 改的話請重新登入)。
+
+### 之後新增帳號
+
+在「帳號管理」填 Email、名稱、密碼與層級。**只用 Google 登入的人**密碼留空,Email 填對方的 Google 帳號 Email;對方第一次按「使用 Google 帳號登入」時會自動綁定。沒有事先建立帳號的 Google 帳號一律無法登入。對方第一次登入時會自動建立個人行事曆。
+
+重設密碼、改層級、停用帳號也在同一頁。停用的帳號不能登入,已登入的下一個動作就會被登出;資料不會刪除,可以再啟用。管理員不能改自己的層級、也不能停用自己,所以至少會留一位管理員。
+
+萬一所有管理員都進不去,可以用 SQL 救回:`UPDATE app_user SET role = 'ADMIN', enabled = TRUE WHERE email = 'you@example.com';`
 
 ## 開啟 Google 登入(選用)
 

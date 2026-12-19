@@ -10,6 +10,7 @@ import app.itinerary.booking.BookingWindow;
 import app.itinerary.calendar.CalendarService;
 import app.itinerary.push.PushService;
 import app.itinerary.user.AppUser;
+import app.itinerary.user.UserRole;
 import app.itinerary.user.UserService;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -54,7 +55,7 @@ class BookingNotificationTest {
 
     @Test
     void ownerGetsAPushWhenSomeoneBooksAndWhenTheyCancel() {
-        AppUser owner = users.register("notif.owner" + System.nanoTime() + "@example.com", "secret-pass", "主人");
+        AppUser owner = users.register("notif.owner" + System.nanoTime() + "@example.com", "secret-pass", "主人", UserRole.CREATOR);
         push.subscribe(owner.getId(), "https://fcm.googleapis.com/fcm/send/n" + System.nanoTime(),
                 PushServiceTest.validPublicKey(), PushServiceTest.validAuth());
         BookingPage page = pageFor(owner);
@@ -73,7 +74,7 @@ class BookingNotificationTest {
 
     @Test
     void aFailedBookingSendsNothing() {
-        AppUser owner = users.register("notif.fail" + System.nanoTime() + "@example.com", "secret-pass", "主人");
+        AppUser owner = users.register("notif.fail" + System.nanoTime() + "@example.com", "secret-pass", "主人", UserRole.CREATOR);
         push.subscribe(owner.getId(), "https://fcm.googleapis.com/fcm/send/f" + System.nanoTime(),
                 PushServiceTest.validPublicKey(), PushServiceTest.validAuth());
         BookingPage page = pageFor(owner);
@@ -90,7 +91,7 @@ class BookingNotificationTest {
 
     @Test
     void aBrokenPushDoesNotBreakTheBooking() {
-        AppUser owner = users.register("notif.broken" + System.nanoTime() + "@example.com", "secret-pass", "主人");
+        AppUser owner = users.register("notif.broken" + System.nanoTime() + "@example.com", "secret-pass", "主人", UserRole.CREATOR);
         push.subscribe(owner.getId(), "https://fcm.googleapis.com/fcm/send/b" + System.nanoTime(),
                 PushServiceTest.validPublicKey(), PushServiceTest.validAuth());
         BookingPage page = pageFor(owner);

@@ -50,7 +50,7 @@ public class IcsService {
     /** @throws ResponseStatusException 404,代號不存在(包含已經被重設的舊代號) */
     @Transactional(readOnly = true)
     public String feed(String token) {
-        AppUser user = users.findByIcsToken(token).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        AppUser user = users.findByIcsToken(token).filter(AppUser::isEnabled).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         Map<Long, CalendarMember> visible = new HashMap<>();
         for (CalendarMember m : members.findCalendarListForUser(user.getId())) {
