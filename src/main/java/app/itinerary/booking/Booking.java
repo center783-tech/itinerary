@@ -49,6 +49,10 @@ public class Booking {
     @Column(name = "slot_count", nullable = false)
     private int slotCount = 1;
 
+    /** 預約者的帳號;登入後才能預約,舊的匿名預約是 null。 */
+    @Column(name = "booker_user_id")
+    private Long bookerUserId;
+
     /** 預約者用來取消的連結代號;只有預約者拿得到。 */
     @Column(name = "cancel_token", nullable = false, unique = true)
     private String cancelToken;
@@ -86,6 +90,8 @@ public class Booking {
     public String getBookerEmail() { return bookerEmail; }
     public String getNote() { return note; }
     public int getSlotCount() { return slotCount; }
+    public Long getBookerUserId() { return bookerUserId; }
+    public void setBookerUserId(Long bookerUserId) { this.bookerUserId = bookerUserId; }
     public String getCancelToken() { return cancelToken; }
     public Instant getCreatedAt() { return createdAt; }
 }

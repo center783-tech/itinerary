@@ -165,13 +165,13 @@ class BookingPageFormTest {
     void eachWeekdayListsItsDatesWithinTheOpenDays() {
         // 2026-12-19 是週六。開放 14 天 = 12/19 到 1/2(含頭尾):週一是 12/21 與 12/28。
         assertThat(summaries(LocalDate.of(2026, 12, 19), 14)).containsExactly(
-                "下次 12/21, 12/28",      // 週一
-                "下次 12/22, 12/29",      // 週二
-                "下次 12/23, 12/30",      // 週三
-                "下次 12/24, 12/31",      // 週四
-                "下次 12/25, 1/1",        // 週五(跨年)
-                "下次 12/19, 12/26, 1/2", // 週六:今天本身算,第 14 天也算
-                "下次 12/20, 12/27");     // 週日
+                "日期 12/21, 12/28",      // 週一
+                "日期 12/22, 12/29",      // 週二
+                "日期 12/23, 12/30",      // 週三
+                "日期 12/24, 12/31",      // 週四
+                "日期 12/25, 1/1",        // 週五(跨年)
+                "日期 12/19, 12/26, 1/2", // 週六:今天本身算,第 14 天也算
+                "日期 12/20, 12/27");     // 週日
     }
 
     @Test
@@ -180,13 +180,13 @@ class BookingPageFormTest {
 
         // 0 天:只有今天,其他星期都沒有。
         assertThat(summaries(saturday, 0)).containsExactly(
-                "這段期間沒有", "這段期間沒有", "這段期間沒有", "這段期間沒有", "這段期間沒有", "下次 12/19", "這段期間沒有");
+                "這段期間沒有", "這段期間沒有", "這段期間沒有", "這段期間沒有", "這段期間沒有", "日期 12/19", "這段期間沒有");
         // 7 天:剛好一週,今天(週六)與下週六都在範圍內。
-        assertThat(summaries(saturday, 7).get(5)).isEqualTo("下次 12/19, 12/26");
+        assertThat(summaries(saturday, 7).get(5)).isEqualTo("日期 12/19, 12/26");
         // 6 天:下週六是第 7 天,就不在範圍內。
-        assertThat(summaries(saturday, 6).get(5)).isEqualTo("下次 12/19");
+        assertThat(summaries(saturday, 6).get(5)).isEqualTo("日期 12/19");
         // 不合理的天數不會出錯。
-        assertThat(summaries(saturday, -5).get(5)).isEqualTo("下次 12/19");
+        assertThat(summaries(saturday, -5).get(5)).isEqualTo("日期 12/19");
     }
 
     @Test
@@ -196,9 +196,9 @@ class BookingPageFormTest {
 
         assertThat(saturdays.count()).isEqualTo(53);
         assertThat(saturdays.isMore()).isTrue();
-        assertThat(saturdays.summary()).isEqualTo("下次 12/19, 12/26, 1/2, 1/9, 1/16, 1/23, 1/30, 2/6 …");
-        assertThat(saturdays.full()).startsWith("下次 12/19, 12/26, 1/2").endsWith(" 12/18").doesNotContain("…");
-        assertThat(saturdays.full().substring("下次 ".length()).split(", ")).hasSize(53); // 53 個日期,一個都沒少,逗號隔開
+        assertThat(saturdays.summary()).isEqualTo("日期 12/19, 12/26, 1/2, 1/9, 1/16, 1/23, 1/30, 2/6 …");
+        assertThat(saturdays.full()).startsWith("日期 12/19, 12/26, 1/2").endsWith(" 12/18").doesNotContain("…");
+        assertThat(saturdays.full().substring("日期 ".length()).split(", ")).hasSize(53); // 53 個日期,一個都沒少,逗號隔開
     }
 
     @Test

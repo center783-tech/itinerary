@@ -129,3 +129,26 @@ aside > .button { display: block; text-align: center; margin-bottom: 16px; }
 @media (max-width: 640px) {
   .topnav { order: 3; width: 100%; margin-left: 0; gap: 18px; overflow-x: auto; }
 }
+/* 月檢視:格子裡的內容不能把格子撐大,太長就裁掉(手機寬度一格只有 50px 左右)。 */
+.day, .chips, .chips li, .chip { min-width: 0; }
+.day { overflow: hidden; }
+
+/* 週/日檢視:很短的活動只有一兩行高,時間與標題排成同一行。 */
+.block.short { display: flex; gap: 4px; align-items: baseline; white-space: nowrap; padding-top: 0; padding-bottom: 0; }
+.block.short .time { display: inline; }
+.block.short .loc { display: none; }
+.block.short .title { overflow: hidden; text-overflow: ellipsis; }
+
+/* 連結顏色統一用主題色,不要出現瀏覽器預設的藍色與已訪問的紫色。 */
+.page a:not(.button) { color: var(--accent); }
+.topbar a, .page .muted a { color: inherit; }
+
+@media (max-width: 640px) {
+  .day { min-height: 70px; padding: 2px; gap: 2px; }
+  .day .num { font-size: 12px; padding: 1px 5px; }
+  .chip { font-size: 11px; padding: 1px 3px; border-left-width: 2px; }
+  /* 手機寬度只放標題;時間在點進去的活動頁看,或在週/日檢視看。 */
+  .chip .time, .chip .repeat { display: none; }
+  .block .time, .block.short .time, .block .loc { display: none; }
+  .block { padding: 1px 3px; font-size: 11px; }
+}

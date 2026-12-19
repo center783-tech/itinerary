@@ -76,11 +76,15 @@ class SharingBookingFlowTest {
         return request;
     }
     @Test
-    void managementPagesNeedLoginButPublicBookingDoesNot() throws Exception {
+    void everyPageIncludingBookingNeedsLogin() throws Exception {
         mvc.perform(get("/booking")).andExpect(redirectedUrl("/login"));
         mvc.perform(get("/calendars")).andExpect(redirectedUrl("/login"));
-        mvc.perform(get("/book/does-not-exist")).andExpect(status().isNotFound());
-        mvc.perform(get("/booked/does-not-exist")).andExpect(status().isNotFound());
+        mvc.perform(get("/book/does-not-exist")).andExpect(redirectedUrl("/login"));
+        mvc.perform(get("/booked/does-not-exist")).andExpect(redirectedUrl("/login"));
+
+        MockHttpSession someone = signUpAndLogin("flow.login.check@example.com", "檢查者");
+        mvc.perform(get("/book/does-not-exist").session(someone)).andExpect(status().isNotFound());
+        mvc.perform(get("/booked/does-not-exist").session(someone)).andExpect(status().isNotFound());
     }
 
     @Test
@@ -138,56 +142,68 @@ class SharingBookingFlowTest {
     @Test
     void fullBookingJourney() throws Exception {
         MockHttpSession owner = signUpAndLogin("flow.book.owner@example.com", "預約主人");
+        MockHttpSession guest = signUpAndLogin("flow.book.guest@example.com", "小華");
+        MockHttpSession late = signUpAndLogin("flow.book.late@example.com", "晚到");
         String calendarId = find(body(mvc, get("/booking/new").session(owner)), "<option value=\"(\\d+)\"");
 
         String pageUrl = mvc.perform(createPage(owner, calendarId, "三十分鐘聊聊"))
                 .andExpect(redirectedUrlPattern("/booking/*")).andReturn().getResponse().getRedirectedUrl();
         String slug = find(body(mvc, get(pageUrl).session(owner)), "/book/([a-z0-9]{10})");
 
-        // 沒登入的人看得到預約頁與時段。
-        String publicPage = body(mvc, get("/book/" + slug));
-        org.assertj.core.api.Assertions.assertThat(publicPage).contains("三十分鐘聊聊").contains("歡迎預約");
+        // 沒登入看不到預約頁;登入後看得到時段與「每個帳號最多預約 1 個時段」。
+        mvc.perform(get("/book/" + slug)).andExpect(redirectedUrl("/login"));
+        String bookingPage = body(mvc, get("/book/" + slug).session(guest));
+        org.assertj.core.api.Assertions.assertThat(bookingPage)
+                .contains("三十分鐘聊聊").contains("歡迎預約").contains("每個帳號最多預約 1 個時段");
         String startParam = TOMORROW + "T09:00";
-        mvc.perform(get("/book/" + slug + "/confirm").param("start", startParam))
+        // 確認頁不用再填姓名與 Email,直接顯示帳號的資料。
+        mvc.perform(get("/book/" + slug + "/confirm").param("start", startParam).session(guest))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("確認預約")));
+                .andExpect(content().string(containsString("確認預約")))
+                .andExpect(content().string(containsString("flow.book.guest@example.com")))
+                .andExpect(content().string(not(containsString("name=\"email\""))));
 
-        // 機器人填了陷阱欄位:不會建立預約。
-        mvc.perform(post("/book/" + slug).with(csrf()).param("start", startParam).param("name", "機器人")
-                        .param("email", "bot@example.com").param("website", "http://spam.example"))
-                .andExpect(redirectedUrl("/book/" + slug));
-        mvc.perform(get("/").session(owner).param("date", TOMORROW.toString()))
-                .andExpect(content().string(not(containsString("預約:機器人"))));
-
-        // Email 格式錯誤:回到確認頁,時段仍保留。
-        mvc.perform(post("/book/" + slug).with(csrf()).param("start", startParam).param("name", "小華")
-                        .param("email", "壞的"))
-                .andExpect(redirectedUrl("/book/" + slug + "/confirm?start=" + startParam + "&count=1"));
-
-        // 正確預約。
-        String bookedUrl = mvc.perform(post("/book/" + slug).with(csrf()).param("start", startParam)
-                        .param("name", "小華").param("email", "hua@example.com").param("note", "想請教"))
+        // 預約成功。
+        String bookedUrl = mvc.perform(post("/book/" + slug).session(guest).with(csrf())
+                        .param("start", startParam).param("note", "想請教"))
                 .andExpect(redirectedUrlPattern("/booked/*")).andReturn().getResponse().getRedirectedUrl();
-        mvc.perform(get(bookedUrl)).andExpect(content().string(containsString("預約完成")))
-                .andExpect(content().string(containsString("hua@example.com")));
+        mvc.perform(get(bookedUrl).session(guest)).andExpect(content().string(containsString("預約完成")))
+                .andExpect(content().string(containsString("flow.book.guest@example.com")));
 
-        // 主人的日曆上出現這筆預約,主人的管理頁列出它。
+        // 主人的日曆上出現這筆預約,主人的管理頁列出它,主人也看得到預約完成頁。
         mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
                 .andExpect(content().string(containsString("預約:小華")));
-        mvc.perform(get(pageUrl).session(owner)).andExpect(content().string(containsString("hua@example.com")));
+        mvc.perform(get(pageUrl).session(owner)).andExpect(content().string(containsString("flow.book.guest@example.com")));
+        mvc.perform(get(bookedUrl).session(owner)).andExpect(status().isOk());
+        // 別人就算拿到網址也看不到、取消不了。
+        mvc.perform(get(bookedUrl).session(late)).andExpect(status().isNotFound());
+        mvc.perform(post(bookedUrl + "/cancel").session(late).with(csrf())).andExpect(status().isNotFound());
 
-        // 同一時段第二個人預約:被擋下並回到預約頁。
-        mvc.perform(post("/book/" + slug).with(csrf()).param("start", startParam).param("name", "晚到")
-                        .param("email", "late@example.com"))
+        // 已達每個帳號 1 個的上限:預約頁不再列時段,改顯示自己的預約;直接送出也被擋。
+        String afterBooking = body(mvc, get("/book/" + slug).session(guest));
+        org.assertj.core.api.Assertions.assertThat(afterBooking)
+                .contains("你的預約(1 / 1)").contains("你已達上限").doesNotContain(TOMORROW + "T10:00");
+        mvc.perform(get("/book/" + slug + "/confirm").param("start", TOMORROW + "T10:00").session(guest))
                 .andExpect(redirectedUrl("/book/" + slug));
+        mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", TOMORROW + "T10:00"))
+                .andExpect(redirectedUrl("/book/" + slug));
+        mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
+                .andExpect(content().string(containsString("預約:小華")));
 
-        // 預約者取消:時段釋出,活動消失,取消連結失效。
-        mvc.perform(post(bookedUrl + "/cancel").with(csrf()))
+        // 同一時段第二個人預約:被擋下並回到預約頁;他可以改約別的時段。
+        mvc.perform(post("/book/" + slug).session(late).with(csrf()).param("start", startParam))
+                .andExpect(redirectedUrl("/book/" + slug));
+        mvc.perform(post("/book/" + slug).session(late).with(csrf()).param("start", TOMORROW + "T11:00"))
+                .andExpect(redirectedUrlPattern("/booked/*"));
+
+        // 預約者取消:時段釋出,活動消失,連結失效,而且可以再約一次。
+        mvc.perform(post(bookedUrl + "/cancel").session(guest).with(csrf()))
                 .andExpect(status().isOk()).andExpect(content().string(containsString("預約已取消")));
-        mvc.perform(get(bookedUrl)).andExpect(status().isNotFound());
+        mvc.perform(get(bookedUrl).session(guest)).andExpect(status().isNotFound());
         mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
                 .andExpect(content().string(not(containsString("預約:小華"))));
-        mvc.perform(get("/book/" + slug + "/confirm").param("start", startParam)).andExpect(status().isOk());
+        mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", TOMORROW + "T10:00"))
+                .andExpect(redirectedUrlPattern("/booked/*"));
     }
 
     @Test
@@ -201,7 +217,7 @@ class SharingBookingFlowTest {
 
         mvc.perform(get(pageUrl).session(other)).andExpect(status().isNotFound());
         mvc.perform(post(pageUrl + "/delete").session(other).with(csrf())).andExpect(status().isNotFound());
-        mvc.perform(get("/book/" + slug)).andExpect(status().isOk());
+        mvc.perform(get("/book/" + slug).session(other)).andExpect(status().isOk());
 
         // 取消勾選「開放預約」並儲存。
         MockHttpServletRequestBuilder disable = post(pageUrl).session(owner).with(csrf())
@@ -210,7 +226,7 @@ class SharingBookingFlowTest {
                 .param("_enabled", "on")
                 .param("noticeHours", "0").param("daysAhead", "30").param("mode", "WEEKLY");
         everyDayThreePoints(disable);        mvc.perform(disable).andExpect(redirectedUrl(pageUrl + "?saved"));
-        mvc.perform(get("/book/" + slug)).andExpect(status().isNotFound());
+        mvc.perform(get("/book/" + slug).session(other)).andExpect(status().isNotFound());
 
         mvc.perform(post(pageUrl + "/delete").session(owner).with(csrf())).andExpect(redirectedUrl("/booking"));
         mvc.perform(get(pageUrl).session(owner)).andExpect(status().isNotFound());
@@ -229,41 +245,37 @@ class SharingBookingFlowTest {
     }
 
     @Test
-    void bookingSeveralSlotsAtOnce() throws Exception {
-        MockHttpSession owner = signUpAndLogin("flow.multi.owner@example.com", "多時段主人");
+    void ownerSetsHowManyTimesEachAccountCanBook() throws Exception {
+        MockHttpSession owner = signUpAndLogin("flow.limit.owner@example.com", "上限主人");
+        MockHttpSession guest = signUpAndLogin("flow.limit.guest@example.com", "上限客人");
         String calendarId = find(body(mvc, get("/booking/new").session(owner)), "<option value=\"(\\d+)\"");
-        String pageUrl = mvc.perform(createPage(owner, calendarId, "長時間諮詢"))
-                .andReturn().getResponse().getRedirectedUrl();
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/booking/new").session(owner)))
+                .contains("每個帳號最多預約幾個時段").doesNotContain("需要幾個預約點");
+
+        String pageUrl = mvc.perform(createPage(owner, calendarId, "可約兩次").param("perUserLimit", "2"))
+                .andExpect(redirectedUrlPattern("/booking/*")).andReturn().getResponse().getRedirectedUrl();
         String slug = find(body(mvc, get(pageUrl).session(owner)), "/book/([a-z0-9]{10})");
-        String start = TOMORROW + "T09:00";
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get(pageUrl).session(owner)))
+                .containsPattern("name=\"perUserLimit\"[^>]*value=\"2\"");
 
-        // 預約頁旁邊有「需要幾個時段」下拉選單;選 3 個時,預約點會顯示成 09:00–12:00。
-        mvc.perform(get("/book/" + slug)).andExpect(content().string(containsString("需要幾個預約點")));
-        mvc.perform(get("/book/" + slug).param("count", "3"))
-                .andExpect(content().string(containsString("09:00–12:00")))
-                .andExpect(content().string(containsString("count=3")));
-        // 網址被亂改成超過上限時不會出錯,而是夾回上限。
-        mvc.perform(get("/book/" + slug).param("count", "99")).andExpect(status().isOk());
+        // 預約頁不再有「需要幾個預約點」。
+        mvc.perform(get("/book/" + slug).session(guest))
+                .andExpect(content().string(not(containsString("需要幾個預約點"))))
+                .andExpect(content().string(containsString("每個帳號最多預約 2 個時段")));
 
-        mvc.perform(get("/book/" + slug + "/confirm").param("start", start).param("count", "3"))
-                .andExpect(content().string(containsString("共 3 個預約點")));
-
-        String bookedUrl = mvc.perform(post("/book/" + slug).with(csrf()).param("start", start).param("count", "3")
-                        .param("name", "小長").param("email", "long@example.com"))
-                .andExpect(redirectedUrlPattern("/booked/*")).andReturn().getResponse().getRedirectedUrl();
-        mvc.perform(get(bookedUrl)).andExpect(content().string(containsString("共 3 個預約點")))
-                .andExpect(content().string(containsString("09:00 – 12:00")));
-        mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
-                .andExpect(content().string(containsString("預約:小長")));
-
-        // 被占走的中間時段不能再預約,也不能再選到涵蓋它的連續時段。
-        mvc.perform(get("/book/" + slug + "/confirm").param("start", TOMORROW + "T10:00"))
+        mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", TOMORROW + "T09:00"))
+                .andExpect(redirectedUrlPattern("/booked/*"));
+        mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", TOMORROW + "T10:00"))
+                .andExpect(redirectedUrlPattern("/booked/*"));
+        mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", TOMORROW + "T11:00"))
                 .andExpect(redirectedUrl("/book/" + slug));
-        mvc.perform(get("/book/" + slug + "/confirm").param("start", TOMORROW + "T08:00").param("count", "2"))
-                .andExpect(redirectedUrl("/book/" + slug));
-        // 超過主人設定的上限:被擋下。
-        mvc.perform(get("/book/" + slug + "/confirm").param("start", TOMORROW + "T13:00").param("count", "9"))
-                .andExpect(redirectedUrl("/book/" + slug));
+        mvc.perform(get("/book/" + slug).session(guest))
+                .andExpect(content().string(containsString("你的預約(2 / 2)")));
+
+        // 上限超出 1–10:表單顯示錯誤。
+        mvc.perform(createPage(owner, calendarId, "上限太大").param("perUserLimit", "11"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("每個帳號最多預約數需在 1 到 10 之間")));
     }
 
     @Test
@@ -272,11 +284,11 @@ class SharingBookingFlowTest {
         String calendarId = find(body(mvc, get("/booking/new").session(owner)), "<option value=\"(\\d+)\"");
         LocalDate monday = TOMORROW.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY));
 
-        // 新增表單:每個星期有數量下拉選單、每個預約點有開始與結束;兩種開放方式都在;星期旁邊有下次日期。
+        // 新增表單:每個星期有數量下拉選單、每個預約點有開始與結束;兩種開放方式都在;星期旁邊有預計日期。
         String form = body(mvc, get("/booking/new").session(owner));
         org.assertj.core.api.Assertions.assertThat(form)
                 .contains("class=\"day-count\"").contains("數量").contains("每週固定").contains("指定日期")
-                .contains("下次 ").contains("新增日期").contains("data-dow=\"1\"").contains("dates-toggle").contains("data-full=\"");
+                .contains("日期 ").contains("新增日期").contains("data-dow=\"1\"").contains("dates-toggle").contains("data-full=\"");
 
         // 只勾週一,四個預約點,開始與結束都自由設定、長度各不相同;週二沒勾,送了資料也要忽略。
         MockHttpServletRequestBuilder create = post("/booking").session(owner).with(csrf())
@@ -293,13 +305,13 @@ class SharingBookingFlowTest {
                 .andReturn().getResponse().getRedirectedUrl();
         String slug = find(body(mvc, get(pageUrl).session(owner)), "/book/([a-z0-9]{10})");
 
-        String publicPage = body(mvc, get("/book/" + slug).param("from", monday.toString()));
+        String publicPage = body(mvc, get("/book/" + slug).param("from", monday.toString()).session(owner));
         org.assertj.core.api.Assertions.assertThat(publicPage)
                 .contains("T09:00").contains("T10:00").contains("T13:00").contains("T15:00")
                 .contains("15:00–16:45") // 自由設定的結束時間原樣顯示
                 .doesNotContain("T11:00").doesNotContain("T14:00")
                 .doesNotContain(monday.plusDays(1).toString() + "T"); // 週二沒開放
-        mvc.perform(get("/book/" + slug + "/confirm").param("start", monday + "T13:00"))
+        mvc.perform(get("/book/" + slug + "/confirm").param("start", monday + "T13:00").session(owner))
                 .andExpect(content().string(containsString("13:00 – 13:30")));
 
         // 編輯頁還原成「勾選 + 數量 4」。
@@ -348,14 +360,14 @@ class SharingBookingFlowTest {
                 .containsPattern("value=\"DATES\"[^>]*checked");
 
         // 公開頁只有那一天,而且標題顯示完整日期(含年份與星期)。
-        String publicPage = body(mvc, get("/book/" + slug).param("from", TOMORROW.toString()));
+        String publicPage = body(mvc, get("/book/" + slug).param("from", TOMORROW.toString()).session(owner));
         org.assertj.core.api.Assertions.assertThat(publicPage)
                 .contains(picked + "T14:00").contains(picked + "T16:00")
                 .contains(picked.getYear() + " 年 " + picked.getMonthValue() + " 月 " + picked.getDayOfMonth() + " 日")
                 .doesNotContain(TOMORROW + "T09:00") // 每週模式的預約點不生效
                 .doesNotContain(TOMORROW.plusDays(1) + "T");
-        mvc.perform(post("/book/" + slug).with(csrf()).param("start", picked + "T16:00")
-                        .param("name", "小日").param("email", "day@example.com"))
+        MockHttpSession guest = signUpAndLogin("flow.dates.guest@example.com", "小日");
+        mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", picked + "T16:00"))
                 .andExpect(redirectedUrlPattern("/booked/*"));
 
         // 切回每週模式:每週設定還在。
@@ -367,7 +379,7 @@ class SharingBookingFlowTest {
                 .param("dateDays[0].ranges[1].start", "16:00").param("dateDays[0].ranges[1].end", "17:00");
         everyDayThreePoints(back);
         mvc.perform(back).andExpect(redirectedUrl(pageUrl + "?saved"));
-        mvc.perform(get("/book/" + slug).param("from", TOMORROW.toString()))
+        mvc.perform(get("/book/" + slug).param("from", TOMORROW.toString()).session(owner))
                 .andExpect(content().string(containsString(TOMORROW + "T09:00")));
     }
 

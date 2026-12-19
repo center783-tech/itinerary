@@ -8,36 +8,38 @@
             <h1 th:text="${page.title}">預約</h1>
             <p class="muted" th:text="${page.owner.displayName} + ' · 台北時間'"></p>
         </div>
-        <!-- 需要幾個連續時段:換選項會重新整理頁面,只列出後面連續都空著的開始時間 -->
-        <form method="get" class="count-picker" th:if="${page.maxSlots > 1}"
-              th:action="@{/book/{slug}(slug=${page.slug})}">
-            <input type="hidden" name="from" th:value="${from}">
-            <label>需要幾個預約點
-                <select name="count" onchange="this.form.submit()">
-                    <option th:each="n : ${counts}" th:value="${n}" th:selected="${n == count}"
-                            th:text="${n} + ' 個'">1 個</option>
-                </select>
-            </label>
-            <noscript><button type="submit">套用</button></noscript>
-        </form>
     </div>
     <p th:if="${page.description}" th:text="${page.description}" class="desc"></p>
     <p class="error" th:if="${error}" th:text="${error}"></p>
 
-    <p class="muted" th:if="${days.isEmpty()}">這段期間沒有可預約的時段。</p>
+    <section class="my-bookings" th:if="${!mine.isEmpty()}">
+        <h2 th:text="'你的預約(' + ${mine.size()} + ' / ' + ${page.perUserLimit} + ')'">你的預約</h2>
+        <ul>
+            <li th:each="b : ${mine}">
+                <a th:href="@{/booked/{token}(token=${b.token})}"
+                   th:text="${#temporals.format(b.start, 'yyyy 年 M 月 d 日 HH:mm')} + ' – ' + ${#temporals.format(b.end, 'HH:mm')}">時間</a>
+            </li>
+        </ul>
+    </section>
+    <p class="notice" th:if="${limitReached}"
+       th:text="'每個帳號最多預約 ' + ${page.perUserLimit} + ' 個時段,你已達上限。要改時段請先點上面的預約取消。'"></p>
+    <p class="muted" th:if="${!limitReached}"
+       th:text="'每個帳號最多預約 ' + ${page.perUserLimit} + ' 個時段。'"></p>
+
+    <p class="muted" th:if="${!limitReached and days.isEmpty()}">這段期間沒有可預約的時段。</p>
 
     <section class="day-slots" th:each="d : ${days}">
         <h2 th:text="${d.label}">12 月 20 日</h2>
         <div class="slots">
             <a class="slot" th:each="s : ${d.slots}"
-               th:href="@{/book/{slug}/confirm(slug=${page.slug},start=${#temporals.format(s.start, 'yyyy-MM-dd''T''HH:mm')},count=${count})}"
+               th:href="@{/book/{slug}/confirm(slug=${page.slug},start=${#temporals.format(s.start, 'yyyy-MM-dd''T''HH:mm')})}"
                th:text="${#temporals.format(s.start, 'HH:mm')} + '–' + ${#temporals.format(s.end, 'HH:mm')}">09:00–10:00</a>
         </div>
     </section>
 
-    <nav class="pager">
-        <a th:if="${prev != null}" th:href="@{/book/{slug}(slug=${page.slug},from=${prev},count=${count})}">‹ 較早</a>
-        <a th:if="${next != null}" th:href="@{/book/{slug}(slug=${page.slug},from=${next},count=${count})}">較晚 ›</a>
+    <nav class="pager" th:if="${!limitReached}">
+        <a th:if="${prev != null}" th:href="@{/book/{slug}(slug=${page.slug},from=${prev})}">‹ 較早</a>
+        <a th:if="${next != null}" th:href="@{/book/{slug}(slug=${page.slug},from=${next})}">較晚 ›</a>
     </nav>
 </main>
 </body>

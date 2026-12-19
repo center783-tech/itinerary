@@ -81,7 +81,7 @@ public class BookingPageForm {
     private String description;
     private int noticeHours = 12;
     private int daysAhead = 30;
-    private int maxSlots = BookingService.PageCommand.DEFAULT_MAX_SLOTS;
+    private int perUserLimit = BookingService.PageCommand.DEFAULT_PER_USER_LIMIT;
     private boolean enabled = true;
     private ScheduleMode mode = ScheduleMode.WEEKLY;
     private List<DayRow> days = new ArrayList<>();
@@ -111,7 +111,7 @@ public class BookingPageForm {
         form.description = page.getDescription();
         form.noticeHours = page.getNoticeHours();
         form.daysAhead = page.getDaysAhead();
-        form.maxSlots = page.getMaxSlots();
+        form.perUserLimit = page.getPerUserLimit();
         form.enabled = page.isEnabled();
         form.mode = page.getMode();
         form.normalize();
@@ -180,10 +180,10 @@ public class BookingPageForm {
                 result.add(new WeekdayDates("這段期間沒有", "這段期間沒有", 0));
                 continue;
             }
-            // 日期之間用逗號隔開,例如「下次 12/21, 12/28」。
-            String full = "下次 " + String.join(", ", dates);
+            // 日期之間用逗號隔開,例如「日期 12/21, 12/28」。
+            String full = "日期 " + String.join(", ", dates);
             String summary = dates.size() > MAX_LISTED_DATES
-                    ? "下次 " + String.join(", ", dates.subList(0, MAX_LISTED_DATES)) + " …"
+                    ? "日期 " + String.join(", ", dates.subList(0, MAX_LISTED_DATES)) + " …"
                     : full;
             result.add(new WeekdayDates(summary, full, dates.size()));
         }
@@ -250,7 +250,7 @@ public class BookingPageForm {
             }
         }
         return new BookingService.PageCommand(calendarId, title, description,
-                noticeHours, daysAhead, enabled, windows, maxSlots, mode, dateWindows);
+                noticeHours, daysAhead, enabled, windows, perUserLimit, mode, dateWindows);
     }
 
     public static String dayName(int dayOfWeek) {
@@ -267,8 +267,8 @@ public class BookingPageForm {
     public void setNoticeHours(int noticeHours) { this.noticeHours = noticeHours; }
     public int getDaysAhead() { return daysAhead; }
     public void setDaysAhead(int daysAhead) { this.daysAhead = daysAhead; }
-    public int getMaxSlots() { return maxSlots; }
-    public void setMaxSlots(int maxSlots) { this.maxSlots = maxSlots; }
+    public int getPerUserLimit() { return perUserLimit; }
+    public void setPerUserLimit(int perUserLimit) { this.perUserLimit = perUserLimit; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public ScheduleMode getMode() { return mode; }

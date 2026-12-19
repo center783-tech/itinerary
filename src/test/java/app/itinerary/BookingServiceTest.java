@@ -349,27 +349,50 @@ class BookingServiceTest {
     }
 
     @Test
-    void slotCountMustStayWithinTheOwnersLimit() {
+    void eachAccountCanOnlyHoldAsManyBookingsAsThePageAllows() {
         BookingPage page = newPage("m5@example.com");
-        bookings.updatePage(page.getId(), owner.getId(), new PageCommand(calendarId, "諮詢", null, 2, 14, true,
-                page.getWindows().stream().toList(), 2));
+        AppUser guest = users.register("m5-guest@example.com", "secret-pass", "客人");
+        AppUser other = users.register("m5-other@example.com", "secret-pass", "另一位");
 
-        assertThat(bookings.book(page.getSlug(), TUESDAY.atTime(9, 0), 2, "名", "a@example.com", null)).isNotNull();
-        assertThatThrownBy(() -> bookings.book(page.getSlug(), TUESDAY.atTime(9, 0), 3, "名", "b@example.com", null))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("最多預約 2 個");
-        assertThatThrownBy(() -> bookings.book(page.getSlug(), TUESDAY.atTime(9, 0), 0, "名", "b@example.com", null))
-                .isInstanceOf(IllegalArgumentException.class);
+        // 預設每個帳號 1 筆;姓名與 Email 取自帳號。
+        Booking first = bookings.bookForUser(page.getSlug(), TUESDAY.atTime(9, 0), guest.getId(), null);
+        assertThat(first.getBookerName()).isEqualTo("客人");
+        assertThat(first.getBookerEmail()).isEqualTo("m5-guest@example.com");
+        assertThat(first.getBookerUserId()).isEqualTo(guest.getId());
+        assertThatThrownBy(() -> bookings.bookForUser(page.getSlug(), TUESDAY.atTime(10, 0), guest.getId(), null))
+                .isInstanceOf(BookingService.BookingLimitReachedException.class);
+        // 別的帳號不受影響。
+        assertThat(bookings.bookForUser(page.getSlug(), TUESDAY.atTime(10, 0), other.getId(), null)).isNotNull();
+
+        // 取消後名額回來,可以再約。
+        bookings.cancel(first.getCancelToken());
+        assertThat(bookings.bookForUser(page.getSlug(), TUESDAY.atTime(11, 0), guest.getId(), null)).isNotNull();
+        assertThat(bookings.myUpcoming(page, guest.getId())).hasSize(1);
     }
 
     @Test
-    void maxSlotsSettingIsValidated() {
+    void raisingTheLimitAllowsMoreBookingsPerAccount() {
+        BookingPage page = newPage("m5b@example.com");
+        bookings.updatePage(page.getId(), owner.getId(), new PageCommand(calendarId, "諮詢", null, 2, 14, true,
+                page.getWindows().stream().toList(), 2));
+        AppUser guest = users.register("m5b-guest@example.com", "secret-pass", "客人");
+
+        bookings.bookForUser(page.getSlug(), TUESDAY.atTime(9, 0), guest.getId(), null);
+        bookings.bookForUser(page.getSlug(), TUESDAY.atTime(10, 0), guest.getId(), null);
+        assertThatThrownBy(() -> bookings.bookForUser(page.getSlug(), TUESDAY.atTime(11, 0), guest.getId(), null))
+                .isInstanceOf(BookingService.BookingLimitReachedException.class)
+                .hasMessageContaining("2 筆預約");
+    }
+
+    @Test
+    void perUserLimitSettingIsValidated() {
         BookingPage page = newPage("m6@example.com");
         List<BookingWindow> windows = page.getWindows().stream().toList();
 
         for (int bad : new int[] {0, 11, -1}) {
             assertThatThrownBy(() -> bookings.updatePage(page.getId(), owner.getId(),
                     new PageCommand(calendarId, "諮詢", null, 2, 14, true, windows, bad)))
-                    .as("maxSlots=" + bad).isInstanceOf(IllegalArgumentException.class);
+                    .as("perUserLimit=" + bad).isInstanceOf(IllegalArgumentException.class);
         }
     }
 

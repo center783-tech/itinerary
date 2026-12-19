@@ -31,7 +31,7 @@
         <div class="when">
             <label>至少提前幾小時預約 <input type="number" th:field="*{noticeHours}" min="0" max="720"></label>
             <label>最多開放幾天後 <input type="number" th:field="*{daysAhead}" min="1" max="365"></label>
-            <label>一次最多連續預約幾個預約點 <input type="number" th:field="*{maxSlots}" min="1" max="10"></label>
+            <label>每個帳號最多預約幾個時段 <input type="number" th:field="*{perUserLimit}" min="1" max="10"></label>
         </div>
         <p class="muted">預約者可以在同一天一次預約好幾個「接在一起」的預約點(上一個的結束正好是下一個的開始)。設成 1 就只能預約單一預約點。</p>
 
@@ -57,7 +57,7 @@
                     </label>
                     <span class="muted weekday-dates"
                           th:attr="data-dow=${st.index + 1},data-summary=${weekdayDates[st.index].summary},data-full=${weekdayDates[st.index].full},data-count=${weekdayDates[st.index].count}">
-                        <span class="dates-text" th:text="${weekdayDates[st.index].summary}">下次 12/21 12/28</span>
+                        <span class="dates-text" th:text="${weekdayDates[st.index].summary}">日期 12/21 12/28</span>
                         <button type="button" class="link dates-toggle" th:hidden="${!weekdayDates[st.index].more}"
                                 th:text="'查看更多(共 ' + ${weekdayDates[st.index].count} + ' 次)'">查看更多</button>
                     </span>
@@ -290,9 +290,9 @@
             Array.prototype.forEach.call(document.querySelectorAll('.weekday-dates'), function (span) {
                 var list = byDow[span.dataset.dow] || [];
                 span.dataset.count = String(list.length);
-                span.dataset.full = list.length === 0 ? '這段期間沒有' : '下次 ' + list.join(', ');
+                span.dataset.full = list.length === 0 ? '這段期間沒有' : '日期 ' + list.join(', ');
                 span.dataset.summary = list.length > LIST_LIMIT
-                    ? '下次 ' + list.slice(0, LIST_LIMIT).join(', ') + ' …' : span.dataset.full;
+                    ? '日期 ' + list.slice(0, LIST_LIMIT).join(', ') + ' …' : span.dataset.full;
                 // 日期變少、不再需要按鈕時回到收起狀態,免得卡在「展開」。
                 if (list.length <= LIST_LIMIT) {
                     span.dataset.open = 'false';

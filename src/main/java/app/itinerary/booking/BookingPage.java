@@ -59,9 +59,13 @@ public class BookingPage {
     @Column(name = "days_ahead", nullable = false)
     private int daysAhead;
 
-    /** 預約者一次最多可以連續預約幾個預約點(要接在一起的)。 */
+    /** 舊設定「一次最多連續預約幾個預約點」,已不再使用(預約一律一次一個預約點),欄位保留以免破壞性遷移。 */
     @Column(name = "max_slots", nullable = false)
     private int maxSlots = 4;
+
+    /** 每個帳號在這個預約頁最多能有幾筆尚未結束的預約。 */
+    @Column(name = "per_user_limit", nullable = false)
+    private int perUserLimit = 1;
 
     @Column(nullable = false)
     private boolean enabled = true;
@@ -110,6 +114,8 @@ public class BookingPage {
     public void setDaysAhead(int daysAhead) { this.daysAhead = daysAhead; }
     public int getMaxSlots() { return maxSlots; }
     public void setMaxSlots(int maxSlots) { this.maxSlots = maxSlots; }
+    public int getPerUserLimit() { return perUserLimit; }
+    public void setPerUserLimit(int perUserLimit) { this.perUserLimit = perUserLimit; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public ScheduleMode getMode() { return mode; }

@@ -91,22 +91,31 @@ public class BookingService {
     /** 預約頁主人在表單填的設定。 */
     public record PageCommand(Long calendarId, String title, String description,
                               int noticeHours, int daysAhead, boolean enabled, List<BookingWindow> windows,
-                              int maxSlots, ScheduleMode mode, List<BookingDateWindow> dateWindows) {
+                              int perUserLimit, ScheduleMode mode, List<BookingDateWindow> dateWindows) {
 
-        /** 沒特別指定時,預約者一次最多連續預約 {@value #DEFAULT_MAX_SLOTS} 個預約點。 */
-        public static final int DEFAULT_MAX_SLOTS = 4;
+        /** 沒特別指定時,每個帳號最多 {@value #DEFAULT_PER_USER_LIMIT} 筆尚未結束的預約。 */
+        public static final int DEFAULT_PER_USER_LIMIT = 1;
+        /** 每個帳號上限可設定的最大值。 */
+        public static final int MAX_PER_USER_LIMIT = 10;
 
-        /** 每週固定模式,指定一次最多連續預約幾個預約點。 */
+        /** 每週固定模式,指定每個帳號最多幾筆預約。 */
         public PageCommand(Long calendarId, String title, String description,
                            int noticeHours, int daysAhead, boolean enabled, List<BookingWindow> windows,
-                           int maxSlots) {
-            this(calendarId, title, description, noticeHours, daysAhead, enabled, windows, maxSlots,
+                           int perUserLimit) {
+            this(calendarId, title, description, noticeHours, daysAhead, enabled, windows, perUserLimit,
                     ScheduleMode.WEEKLY, List.of());
         }
 
         public PageCommand(Long calendarId, String title, String description,
                            int noticeHours, int daysAhead, boolean enabled, List<BookingWindow> windows) {
-            this(calendarId, title, description, noticeHours, daysAhead, enabled, windows, DEFAULT_MAX_SLOTS);
+            this(calendarId, title, description, noticeHours, daysAhead, enabled, windows, DEFAULT_PER_USER_LIMIT);
+        }
+    }
+
+    /** 這個帳號在這個預約頁的預約已達上限。 */
+    public static class BookingLimitReachedException extends RuntimeException {
+        public BookingLimitReachedException(int limit) {
+            super("你在這個預約頁已經有 " + limit + " 筆預約,達到上限;要改時段請先取消原本的預約");
         }
     }
 
@@ -325,16 +334,52 @@ public class BookingService {
         return book(slug, start, 1, name, email, note);
     }
 
-    /** 連續預約 {@code count} 個時段;整段會變成行事曆上的一筆活動。 */
+    /**
+     * 已登入的使用者預約一個時段。姓名與 Email 取自帳號;同一個預約頁裡,
+     * 這個帳號尚未結束的預約數不能超過預約頁設定的上限。
+     *
+     * @throws BookingLimitReachedException 已達每個帳號的上限
+     * @throws SlotUnavailableException 時段已不可預約
+     */
+    @Transactional
+    public Booking bookForUser(String slug, LocalDateTime start, Long userId, String note) {
+        // 先鎖預約頁(原因見下方 book 的註解),同一個人同時送兩次也會排隊,上限不會被繞過。
+        BookingPage page = lockEnabledPage(slug);
+        AppUser user = users.findById(userId).orElseThrow(BookingService::notFound);
+        int limit = page.getPerUserLimit();
+        if (bookings.findUpcomingByBooker(page.getId(), userId, clock.instant()).size() >= limit) {
+            throw new BookingLimitReachedException(limit);
+        }
+        return bookLocked(page, start, 1, user.getDisplayName(), user.getEmail(), note, userId);
+    }
+
+    /** 這個帳號在這個預約頁還沒結束的預約,給預約頁顯示「你的預約」。 */
+    @Transactional(readOnly = true)
+    public List<Booking> myUpcoming(BookingPage page, Long userId) {
+        return bookings.findUpcomingByBooker(page.getId(), userId, clock.instant());
+    }
+
+    /**
+     * 不經帳號直接預約(不檢查每個帳號的上限)。網站畫面一律走 {@link #bookForUser};
+     * 這個方法留給測試與內部使用。可以連續預約 {@code count} 個時段,整段變成一筆活動。
+     */
     @Transactional
     public Booking book(String slug, LocalDateTime start, int count, String name, String email, String note) {
+        return bookLocked(lockEnabledPage(slug), start, count, name, email, note, null);
+    }
+
+    private BookingPage lockEnabledPage(String slug) {
         // 第一件事就是鎖住預約頁。順序很重要:MySQL 在交易內第一次「不加鎖的讀取」就會固定快照,
         // 如果先讀了預約資料才排隊等鎖,就會看到過期的畫面,以為時段還空著。
-        BookingPage page = pages.findBySlugForUpdate(slug)
+        return pages.findBySlugForUpdate(slug)
                 .filter(BookingPage::isEnabled)
                 .orElseThrow(BookingService::notFound);
-        if (count < 1 || count > page.getMaxSlots()) {
-            throw new IllegalArgumentException("一次最多預約 " + page.getMaxSlots() + " 個時段");
+    }
+
+    private Booking bookLocked(BookingPage page, LocalDateTime start, int count,
+                               String name, String email, String note, Long bookerUserId) {
+        if (count < 1 || count > 10) {
+            throw new IllegalArgumentException("一次最多預約 10 個時段");
         }
         String cleanName = name == null ? "" : name.trim();
         String cleanEmail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
@@ -369,8 +414,10 @@ public class BookingService {
 
         // saveAndFlush 讓唯一鍵 (page_id, start_at) 立刻檢查:同一時間兩個人一起預約時,
         // 後到的會丟出 DataIntegrityViolationException,交易回復,活動也不會留下。
-        Booking saved = bookings.saveAndFlush(new Booking(page, event.getId(), slot.start().toInstant(),
-                slot.end().toInstant(), cleanName, cleanEmail, cleanNote, newToken(), count));
+        Booking booking = new Booking(page, event.getId(), slot.start().toInstant(),
+                slot.end().toInstant(), cleanName, cleanEmail, cleanNote, newToken(), count);
+        booking.setBookerUserId(bookerUserId);
+        Booking saved = bookings.saveAndFlush(booking);
         // 通知主人。事件只在交易成功提交後才會被處理(見 BookingPushNotifier),預約失敗回復就不會誤發。
         publisher.publishEvent(BookingChanged.of(BookingChanged.Kind.CREATED, saved));
         return saved;
@@ -417,8 +464,8 @@ public class BookingService {
         if (c.daysAhead() < 1 || c.daysAhead() > 365) {
             throw new IllegalArgumentException("開放天數需在 1 到 365 天之間");
         }
-        if (c.maxSlots() < 1 || c.maxSlots() > 10) {
-            throw new IllegalArgumentException("一次最多預約的時段數需在 1 到 10 之間");
+        if (c.perUserLimit() < 1 || c.perUserLimit() > PageCommand.MAX_PER_USER_LIMIT) {
+            throw new IllegalArgumentException("每個帳號最多預約數需在 1 到 " + PageCommand.MAX_PER_USER_LIMIT + " 之間");
         }
         ScheduleMode mode = c.mode() == null ? ScheduleMode.WEEKLY : c.mode();
         List<BookingWindow> weekly = c.windows() == null ? List.of() : c.windows();
@@ -431,7 +478,7 @@ public class BookingService {
         page.setDescription(c.description() == null || c.description().isBlank() ? null : c.description().trim());
         page.setNoticeHours(c.noticeHours());
         page.setDaysAhead(c.daysAhead());
-        page.setMaxSlots(c.maxSlots());
+        page.setPerUserLimit(c.perUserLimit());
         page.setEnabled(c.enabled());
         page.setMode(mode);
         // 先複製再清空:傳進來的清單可能就是 page 自己的集合,直接清空會把來源一起清掉。

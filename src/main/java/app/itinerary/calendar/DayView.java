@@ -20,6 +20,10 @@ public record DayView(
 
     /** A timed occurrence placed on the day's 24-hour column; minutes count from midnight. */
     public record Segment(Occurrence occurrence, int top, int height, int lane, int lanes) {
+        /** 很短的活動(45 分鐘以內)畫出來只有一兩行高,畫面要把時間與標題排成同一行才放得下。 */
+        public boolean isCompact() {
+            return height <= 45;
+        }
     }
 
     /** Shortest block drawn, so a 5-minute event is still clickable. */

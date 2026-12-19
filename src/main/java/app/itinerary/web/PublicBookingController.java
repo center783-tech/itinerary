@@ -3,25 +3,30 @@ package app.itinerary.web;
 import app.itinerary.booking.Booking;
 import app.itinerary.booking.BookingPage;
 import app.itinerary.booking.BookingService;
+import app.itinerary.security.ItineraryPrincipal;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Optional;
-import java.util.stream.IntStream;
+import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-/** 不需登入的預約畫面:挑時段、填資料、預約完成與取消。 */
+/**
+ * 預約者的畫面:挑時段、確認、預約完成與取消。都要登入;預約者的姓名與 Email 取自帳號,
+ * 每個帳號在一個預約頁最多能有幾筆尚未結束的預約由預約頁設定。一次預約一個預約點。
+ */
 @Controller
 public class PublicBookingController {
 
@@ -32,6 +37,10 @@ public class PublicBookingController {
     private final Clock clock;
     private final ZoneId zone;
 
+    /** 預約頁上「你的預約」的一筆。 */
+    public record MyBooking(String token, ZonedDateTime start, ZonedDateTime end) {
+    }
+
     public PublicBookingController(BookingService bookings, Clock clock, ZoneId zone) {
         this.bookings = bookings;
         this.clock = clock;
@@ -41,20 +50,24 @@ public class PublicBookingController {
     @GetMapping("/book/{slug}")
     String page(@PathVariable String slug,
                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                @RequestParam(defaultValue = "1") int count,
+                @AuthenticationPrincipal ItineraryPrincipal me,
                 Model model) {
         BookingPage page = bookings.findPublic(slug);
         LocalDate today = LocalDate.now(clock.withZone(zone));
         LocalDate start = from == null || from.isBefore(today) ? today : from;
         LocalDate lastBookable = today.plusDays(page.getDaysAhead());
-        // 網址上的需要時段數可能被亂改,夾在 1 到主人設定的上限之間。
-        int slotCount = Math.max(1, Math.min(count, page.getMaxSlots()));
+        List<Booking> mine = bookings.myUpcoming(page, me.getUserId());
+        boolean limitReached = mine.size() >= page.getPerUserLimit();
 
         model.addAttribute("page", page);
         model.addAttribute("from", start);
-        model.addAttribute("count", slotCount);
-        model.addAttribute("counts", IntStream.rangeClosed(1, page.getMaxSlots()).boxed().toList());
-        model.addAttribute("days", bookings.daysWithSlots(page, start, DAYS_PER_PAGE, slotCount));
+        model.addAttribute("mine", mine.stream()
+                .map(b -> new MyBooking(b.getCancelToken(), ZonedDateTime.ofInstant(b.getStartAt(), zone),
+                        ZonedDateTime.ofInstant(b.getEndAt(), zone)))
+                .toList());
+        model.addAttribute("limitReached", limitReached);
+        // 已達上限就不列時段,避免挑了才被拒絕。
+        model.addAttribute("days", limitReached ? List.of() : bookings.daysWithSlots(page, start, DAYS_PER_PAGE, 1));
         // 上一頁最多退到今天;下一頁只有在還有可預約日期時才出現。
         model.addAttribute("prev", start.isAfter(today) ? start.minusDays(DAYS_PER_PAGE) : null);
         model.addAttribute("next", start.plusDays(DAYS_PER_PAGE).isAfter(lastBookable) ? null : start.plusDays(DAYS_PER_PAGE));
@@ -64,11 +77,14 @@ public class PublicBookingController {
     @GetMapping("/book/{slug}/confirm")
     String confirm(@PathVariable String slug,
                    @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
-                   @RequestParam(defaultValue = "1") int count,
+                   @AuthenticationPrincipal ItineraryPrincipal me,
                    Model model, RedirectAttributes redirect) {
         BookingPage page = bookings.findPublic(slug);
-        var slot = count < 1 || count > page.getMaxSlots() ? Optional.<BookingService.Slot>empty()
-                : bookings.findSlot(page, start, count);
+        if (bookings.myUpcoming(page, me.getUserId()).size() >= page.getPerUserLimit()) {
+            redirect.addFlashAttribute("error", new BookingService.BookingLimitReachedException(page.getPerUserLimit()).getMessage());
+            return "redirect:/book/" + slug;
+        }
+        var slot = bookings.findSlot(page, start);
         if (slot.isEmpty()) {
             redirect.addFlashAttribute("error", "這個時段已經無法預約,請重新選擇");
             return "redirect:/book/" + slug;
@@ -76,30 +92,26 @@ public class PublicBookingController {
         model.addAttribute("page", page);
         model.addAttribute("slot", slot.get());
         model.addAttribute("start", start);
-        model.addAttribute("count", count);
-        model.addAttribute("minutes", Duration.between(slot.get().start(), slot.get().end()).toMinutes());
+        model.addAttribute("me", me);
         return "book-confirm";
     }
 
     @PostMapping("/book/{slug}")
     String submit(@PathVariable String slug,
                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
-                  @RequestParam(defaultValue = "1") int count,
-                  @RequestParam String name, @RequestParam String email,
                   @RequestParam(defaultValue = "") String note,
-                  @RequestParam(defaultValue = "") String website,
+                  @AuthenticationPrincipal ItineraryPrincipal me,
                   RedirectAttributes redirect) {
-        // 「website」是人看不到的陷阱欄位;只有機器人會填。假裝處理完但什麼都不建立。
-        if (!website.isBlank()) {
-            return "redirect:/book/" + slug;
-        }
         try {
-            Booking booking = bookings.book(slug, start, count, name, email, note);
+            Booking booking = bookings.bookForUser(slug, start, me.getUserId(), note);
             return "redirect:/booked/" + booking.getCancelToken();
-        } catch (IllegalArgumentException e) {
-            // 姓名或 Email 填錯:留在確認頁讓對方改,時段仍然有效。
+        } catch (BookingService.BookingLimitReachedException e) {
             redirect.addFlashAttribute("error", e.getMessage());
-            return "redirect:/book/" + slug + "/confirm?start=" + start + "&count=" + count;
+            return "redirect:/book/" + slug;
+        } catch (IllegalArgumentException e) {
+            // 備註太長等:留在確認頁讓對方改,時段仍然有效。
+            redirect.addFlashAttribute("error", e.getMessage());
+            return "redirect:/book/" + slug + "/confirm?start=" + start;
         } catch (BookingService.SlotUnavailableException | DataIntegrityViolationException e) {
             // 時段被搶走(包含同時按下的情況,後到的人會撞到資料庫唯一鍵)。
             redirect.addFlashAttribute("error", "這個時段剛剛被預約走了,請重新選擇");
@@ -108,8 +120,8 @@ public class PublicBookingController {
     }
 
     @GetMapping("/booked/{token}")
-    String booked(@PathVariable String token, Model model) {
-        Booking booking = bookings.findByToken(token);
+    String booked(@PathVariable String token, @AuthenticationPrincipal ItineraryPrincipal me, Model model) {
+        Booking booking = visibleBooking(token, me);
         model.addAttribute("booking", booking);
         model.addAttribute("page", booking.getPage());
         model.addAttribute("start", ZonedDateTime.ofInstant(booking.getStartAt(), zone));
@@ -119,8 +131,9 @@ public class PublicBookingController {
     }
 
     @PostMapping("/booked/{token}/cancel")
-    String cancel(@PathVariable String token, Model model, RedirectAttributes redirect) {
-        Booking booking = bookings.findByToken(token);
+    String cancel(@PathVariable String token, @AuthenticationPrincipal ItineraryPrincipal me,
+                  Model model, RedirectAttributes redirect) {
+        Booking booking = visibleBooking(token, me);
         try {
             bookings.cancel(token);
         } catch (IllegalArgumentException e) {
@@ -129,5 +142,17 @@ public class PublicBookingController {
         }
         model.addAttribute("page", booking.getPage());
         return "booked-cancelled";
+    }
+
+    /** 預約者本人或預約頁主人才看得到;舊的匿名預約(沒有帳號)仍然靠代號。別人一律當作不存在。 */
+    private Booking visibleBooking(String token, ItineraryPrincipal me) {
+        Booking booking = bookings.findByToken(token);
+        Long booker = booking.getBookerUserId();
+        boolean allowed = booker == null || booker.equals(me.getUserId())
+                || booking.getPage().getOwner().getId().equals(me.getUserId());
+        if (!allowed) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return booking;
     }
 }

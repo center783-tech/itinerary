@@ -15,6 +15,14 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("select b from Booking b where b.page.id = :pageId and b.endAt > :now order by b.startAt")
     List<Booking> findUpcoming(Long pageId, Instant now);
 
+    /** 這個帳號在這個預約頁還沒結束的預約(已取消的預約會被刪除,所以不會算進來)。 */
+    @Query("""
+            select b from Booking b
+            where b.page.id = :pageId and b.bookerUserId = :userId and b.endAt > :now
+            order by b.startAt
+            """)
+    List<Booking> findUpcomingByBooker(Long pageId, Long userId, Instant now);
+
     @Query("""
             select b from Booking b join fetch b.page p join fetch p.owner join fetch p.calendar
             where b.cancelToken = :token

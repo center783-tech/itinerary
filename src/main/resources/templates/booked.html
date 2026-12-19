@@ -10,7 +10,8 @@
         <span class="muted">(台北時間)</span></p>
     <p class="muted" th:if="${count > 1}" th:text="'共 ' + ${count} + ' 個預約點'"></p>
     <p class="muted" th:text="'預約者:' + ${booking.bookerName} + '(' + ${booking.bookerEmail} + ')'"></p>
-    <p class="muted">請把這個頁面加入書籤。需要取消時,回到這個網址按「取消預約」。</p>
+    <p class="muted">之後回到預約頁就看得到這筆預約,需要取消時按「取消預約」。</p>
+    <p><a th:href="@{/book/{slug}(slug=${page.slug})}">回到預約頁</a></p>
 
     <form method="post" th:action="@{/booked/{token}/cancel(token=${booking.cancelToken})}"
           onsubmit="return confirm('確定取消這筆預約?')">
