@@ -86,13 +86,17 @@ public class AccountAdminService {
     }
 
     /**
-     * 修改 Email(也可以改自己的)。Email 就是密碼登入的帳號,也是 Google 登入第一次綁定時比對的依據;
+     * 修改 Email(管理員的除外)。Email 就是密碼登入的帳號,也是 Google 登入第一次綁定時比對的依據;
      * 已經綁定 Google 的帳號靠 google_subject 登入,改 Email 不會讓它失效。
      */
     @Transactional
     public void changeEmail(Long adminId, Long userId, String rawEmail) {
         requireAdmin(adminId);
         AppUser user = users.findById(userId).orElseThrow(AccountAdminService::notFound);
+        // 管理員的 Email 不能在後台改(含自己):改錯會讓唯一的管理員登不進去,要改只能用 SQL。
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new IllegalArgumentException("管理員的 Email 不能修改");
+        }
         String normalized = rawEmail == null ? "" : rawEmail.trim().toLowerCase(Locale.ROOT);
         if (!EMAIL.matcher(normalized).matches() || normalized.length() > 255) {
             throw new IllegalArgumentException("請輸入正確的 Email");

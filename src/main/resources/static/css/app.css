@@ -160,5 +160,14 @@ aside > .button { display: block; text-align: center; margin-bottom: 16px; }
 .admin-users li.disabled > span:first-child { opacity: .6; }
 .admin-users .row-actions { flex-wrap: wrap; }
 .admin-users .row-actions form { display: flex; gap: 6px; align-items: center; }
-.admin-users .row-actions input[type=email] { width: 15em; max-width: 100%; padding: 6px; font-size: 14px; }
-.admin-users .row-actions input[type=password] { width: 9em; padding: 6px; font-size: 14px; }
+.edit-dialog { border: 1px solid #8886; border-radius: 12px; padding: 20px; width: min(420px, calc(100vw - 32px)); background: Canvas; color: CanvasText; }
+.edit-dialog::backdrop { background: #0006; }
+.admin-users .row-actions .edit-dialog form { display: block; }
+.edit-dialog button.ghost { background: none; color: inherit; border: 1px solid #8886; }
+.edit-dialog h3 { margin: 0 0 4px; }
+.edit-dialog label { display: grid; gap: 6px; margin: 12px 0; }
+.edit-dialog form + form { border-top: 1px solid #8884; margin-top: 12px; padding-top: 4px; }
+.edit-dialog .close-row { margin-top: 12px; }
+.edit-dialog input[type=password], .edit-dialog input[type=email] { padding: 8px; font-size: 15px; width: 100%; box-sizing: border-box; }
+.edit-dialog .actions { display: flex; gap: 8px; justify-content: flex-end; }
+

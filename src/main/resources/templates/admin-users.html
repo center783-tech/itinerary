@@ -46,15 +46,32 @@
                         </select>
                         <button type="submit" class="link">變更</button>
                     </form>
-                    <form method="post" th:action="@{/admin/users/{id}/email(id=${u.id})}">
-                        <input type="email" name="email" required maxlength="255" th:value="${u.email}" aria-label="Email">
-                        <button type="submit" class="link">修改 Email</button>
-                    </form>
-                    <form method="post" th:action="@{/admin/users/{id}/password(id=${u.id})}">
-                        <input type="password" name="password" required th:minlength="${minPassword}"
-                               autocomplete="new-password" placeholder="新密碼" aria-label="新密碼">
-                        <button type="submit" class="link">重設密碼</button>
-                    </form>
+                    <!-- 編輯按鈕開啟彈出視窗(原生 dialog),在裡面修改 Email 或重設密碼 -->
+                    <button type="button" class="link" onclick="this.nextElementSibling.showModal()">編輯</button>
+                    <dialog class="edit-dialog">
+                        <form th:if="${u.role.name() != 'ADMIN'}" method="post" th:action="@{/admin/users/{id}/email(id=${u.id})}">
+                            <h3>編輯帳號</h3>
+                            <p class="muted" th:text="${u.displayName}">名稱</p>
+                            <label>Email
+                                <input type="email" name="email" required maxlength="255" th:value="${u.email}">
+                            </label>
+                            <div class="actions">
+                                <button type="submit">儲存 Email</button>
+                            </div>
+                        </form>
+                        <form method="post" th:action="@{/admin/users/{id}/password(id=${u.id})}">
+                            <label><span th:text="'重設密碼(至少 ' + ${minPassword} + ' 個字)'">重設密碼</span>
+                                <input type="password" name="password" required th:minlength="${minPassword}"
+                                       autocomplete="new-password" placeholder="新密碼">
+                            </label>
+                            <div class="actions">
+                                <button type="submit">重設密碼</button>
+                            </div>
+                        </form>
+                        <div class="actions close-row">
+                            <button type="button" class="ghost" onclick="this.closest('dialog').close()">關閉</button>
+                        </div>
+                    </dialog>
                     <form th:if="${u.id != me.userId and u.enabled}" method="post"
                           th:action="@{/admin/users/{id}/enabled(id=${u.id})}"
                           onsubmit="return confirm('確定停用這個帳號?對方會立刻被登出。')">

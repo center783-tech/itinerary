@@ -138,6 +138,12 @@ class AdminFlowTest {
                 .andExpect(flash().attribute("error", containsString("正確的 Email")));
         assertThat(users.findById(id).orElseThrow().getEmail()).isEqualTo("admin.a7.new@example.com");
 
+        // 管理員的 Email 不能改(包含自己的)
+        mvc.perform(post("/admin/users/" + idOf("admin.a7@example.com") + "/email").session(admin).with(csrf())
+                        .param("email", "admin.a7.changed@example.com"))
+                .andExpect(flash().attribute("error", containsString("管理員的 Email 不能修改")));
+        assertThat(users.findByEmailIgnoreCase("admin.a7@example.com")).isPresent();
+
         MockHttpSession member = login("admin.a7.taken@example.com", "correct-horse");
         mvc.perform(post("/admin/users/" + id + "/email").session(member).with(csrf()).param("email", "hijack@example.com"))
                 .andExpect(status().isNotFound());
