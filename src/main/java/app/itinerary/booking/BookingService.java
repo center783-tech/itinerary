@@ -144,24 +144,49 @@ public class BookingService {
         return result;
     }
 
-    /** 預約者自己的預約在日曆上的顏色(不屬於任何行事曆,所以用固定色,和一般行事曆的藍色區分)。 */
-    private static final String MY_BOOKING_COLOR = "#8b5cf6";
+    /** 「預約的活動」在日曆上的顏色(不屬於任何行事曆,所以用固定色,和行事曆上的活動區分)。 */
+    private static final String BOOKING_ENTRY_COLOR = "#8b5cf6";
 
     /**
-     * 這個帳號「當預約者」預約的時段,畫成日曆上的場次(只能看、不能改)。
-     * 預約活動本身寫在預約頁主人的行事曆裡,預約者不是那個行事曆的成員、看不到它;
-     * 所以這裡憑預約紀錄直接產生一個場次,標題是「預約:預約頁名稱」(預約頁名稱本來就對預約者公開,
-     * 不會洩漏主人行事曆的內容),點下去是預約者自己的 /booked/{代號} 頁,可在那裡查看與取消。
-     * 不複製任何資料到行事曆,預約取消(預約紀錄被刪除)後自然消失。
+     * 日曆上「預約的活動」:和行事曆上的預約活動是兩筆不同的東西。
+     * <ul>
+     *   <li>行事曆上的活動:預約成立時寫進預約頁主人行事曆的活動,唯讀,由左邊「行事曆」的勾選決定顯不顯示。</li>
+     *   <li>預約的活動(這裡產生):憑預約紀錄直接畫出來的場次,點下去是 {@code /booked/{代號}},
+     *       可以查看與取消預約;由左邊「預約頁」的勾選決定顯不顯示。</li>
+     * </ul>
+     * 誰會看到:自己當預約者預約的(標題「預約:預約頁名稱」,預約頁名稱本來就對預約者公開,
+     * 不洩漏主人行事曆的內容),以及自己能管理的預約頁(建立者、共用編輯者)收到的每一筆
+     * (標題「預約:預約者姓名」)。同一筆預約兩種身分都符合時只畫一次,以管理者的標題為準。
+     * 取消勾選的預約頁整個不畫。不複製任何資料,預約取消(預約紀錄被刪除)後自然消失。
      */
     @Transactional(readOnly = true)
-    public List<Occurrence> myBookingOccurrences(Long userId, LocalDate firstDay, LocalDate lastDay) {
+    public List<Occurrence> bookingOccurrences(Long userId, LocalDate firstDay, LocalDate lastDay) {
         java.time.Instant from = firstDay.atStartOfDay(zone).toInstant();
         java.time.Instant to = lastDay.plusDays(1).atStartOfDay(zone).toInstant();
-        List<Occurrence> result = new ArrayList<>();
+        java.util.Set<Long> hiddenPages = new java.util.HashSet<>(hidden.pageIdsHiddenBy(userId));
+        List<Long> managedIds = pagesOf(userId).stream().map(BookingPage::getId)
+                .filter(id -> !hiddenPages.contains(id)).toList();
+        java.util.Set<Long> managed = new java.util.HashSet<>(managedIds);
+
+        // 用 id 去重:同一筆預約可能同時是「我預約的」與「我管理的預約頁收到的」。
+        Map<Long, Booking> found = new LinkedHashMap<>();
+        if (!managedIds.isEmpty()) {
+            for (Booking b : bookings.findOverlappingForPages(managedIds, from, to)) {
+                found.put(b.getId(), b);
+            }
+        }
         for (Booking b : bookings.findByBookerOverlapping(userId, from, to)) {
+            if (!hiddenPages.contains(b.getPage().getId())) {
+                found.putIfAbsent(b.getId(), b);
+            }
+        }
+
+        List<Occurrence> result = new ArrayList<>();
+        for (Booking b : found.values()) {
+            String title = managed.contains(b.getPage().getId())
+                    ? "預約:" + b.getBookerName() : "預約:" + b.getPage().getTitle();
             result.add(new Occurrence(
-                    b.getEventId(), null, "我的預約", "預約:" + b.getPage().getTitle(), null, MY_BOOKING_COLOR,
+                    b.getEventId(), null, "預約", title, null, BOOKING_ENTRY_COLOR,
                     false, b.getStartAt().atZone(zone), b.getEndAt().atZone(zone), false, false, false,
                     "/booked/" + b.getCancelToken()));
         }
@@ -174,16 +199,6 @@ public class BookingService {
     @Transactional(readOnly = true)
     public java.util.Set<Long> hiddenPageIds(Long userId) {
         return new java.util.HashSet<>(hidden.pageIdsHiddenBy(userId));
-    }
-
-    /**
-     * 要從日曆上藏起來的活動 id:這個帳號取消勾選的預約頁,所有預約對應的行事曆活動。
-     * 每筆預約都對應一個活動({@code booking.event_id}),所以用預約反查就能濾掉,不必改活動本身。
-     */
-    @Transactional(readOnly = true)
-    public java.util.Set<Long> hiddenEventIds(Long userId) {
-        List<Long> pageIds = hidden.pageIdsHiddenBy(userId);
-        return pageIds.isEmpty() ? java.util.Set.of() : new java.util.HashSet<>(bookings.eventIdsOfPages(pageIds));
     }
 
     /** 切換側欄的勾選。只有能管理這個預約頁的人(建立者、共用編輯者)看得到這個選項,其他人一律當作不存在。 */

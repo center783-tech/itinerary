@@ -78,15 +78,10 @@ public class HomeController {
             }
         }
 
-        // 側欄取消勾選的預約頁,它的預約活動不畫在日曆上(只是畫面,資料還在)。
-        java.util.Set<Long> hiddenEvents = bookingService.hiddenEventIds(principal.getUserId());
-        List<Occurrence> occurrences = new ArrayList<>(eventService.occurrences(principal.getUserId(), first, last).stream()
-                .filter(o -> !hiddenEvents.contains(o.eventId())).toList());
-        // 自己預約別人的預約頁:這些預約也要看得到。如果預約的活動本來就在自己看得到的行事曆上
-        // (例如預約自己的預約頁),會同時出現兩筆:行事曆上的活動(唯讀)與「我的預約」(可查看、取消)。
-        bookingService.myBookingOccurrences(principal.getUserId(), first, last).stream()
-                .filter(o -> !hiddenEvents.contains(o.eventId()))
-                .forEach(occurrences::add);
+        // 一筆預約在日曆上可能有兩個項目:行事曆上的預約活動(唯讀,左邊「行事曆」的勾選控制)
+        // 與「預約的活動」(可查看、取消,左邊「預約頁」的勾選控制),兩邊都勾選就都會出現。
+        List<Occurrence> occurrences = new ArrayList<>(eventService.occurrences(principal.getUserId(), first, last));
+        occurrences.addAll(bookingService.bookingOccurrences(principal.getUserId(), first, last));
         occurrences.sort(java.util.Comparator.comparing(Occurrence::allDay).reversed()
                 .thenComparing(o -> o.start().toInstant())
                 .thenComparing(Occurrence::title));

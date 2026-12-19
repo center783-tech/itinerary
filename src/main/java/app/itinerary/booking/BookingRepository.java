@@ -36,8 +36,12 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             """)
     List<Booking> findByBookerOverlapping(Long userId, Instant from, Instant to);
 
-    @Query("select b.eventId from Booking b where b.page.id in :pageIds")
-    List<Long> eventIdsOfPages(java.util.Collection<Long> pageIds);
+    /** 這些預約頁收到的預約中,與 [from, to) 有重疊的(含預約頁,畫日曆要用)。 */
+    @Query("""
+            select b from Booking b join fetch b.page
+            where b.page.id in :pageIds and b.startAt < :to and b.endAt > :from
+            """)
+    List<Booking> findOverlappingForPages(java.util.Collection<Long> pageIds, Instant from, Instant to);
 
     @Query("select b from Booking b join fetch b.page p join fetch p.owner where b.id = :id")
     Optional<Booking> findWithPage(Long id);

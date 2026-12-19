@@ -23,7 +23,7 @@
                 <span class="role" th:text="${m.calendar.personal} ? '個人' : ${m.role.label}">個人</span>
             </li>
         </ul>
-        <!-- 自己建立或共同編輯的預約頁:取消勾選,它的預約活動就不顯示在日曆上 -->
+        <!-- 自己建立或共同編輯的預約頁:取消勾選,日曆上這個預約頁的「預約的活動」(可取消那種)就不顯示;行事曆上的預約活動由上面的行事曆勾選控制 -->
         <th:block th:if="${!bookingPages.isEmpty()}">
             <h2>預約頁</h2>
             <ul class="calendars">
