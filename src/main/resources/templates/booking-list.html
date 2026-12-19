@@ -5,7 +5,7 @@
 <header th:replace="~{chips :: topbar}"></header>
 <main class="page">
     <h1>預約頁</h1>
-    <p class="muted">把預約頁的連結分享給別人,他們不需要帳號,就能在你空閒的時段挑一個預約,預約會出現在你的行事曆上。</p>
+    <p class="muted">把預約頁的連結分享給朋友,他們登入後就能在你空閒的時段預約,預約會出現在你的行事曆上。點預約頁名稱或「編輯」可以修改設定、查看與取消預約,也可以刪除整個預約頁。</p>
 
     <ul class="rows" th:if="${!pages.isEmpty()}">
         <li th:each="p : ${pages}">
@@ -16,6 +16,13 @@
                 <br>
                 <a class="muted" th:if="${p.enabled}" th:href="@{/book/{slug}(slug=${p.slug})}"
                    th:text="${baseUrl} + '/book/' + ${p.slug}">連結</a>
+            </span>
+            <span class="row-actions">
+                <a class="button ghost" th:href="@{/booking/{id}(id=${p.id})}">編輯</a>
+                <form method="post" th:action="@{/booking/{id}/delete(id=${p.id})}"
+                      onsubmit="return confirm('確定刪除這個預約頁?還沒發生的預約會一起取消,行事曆上的活動也會刪除。')">
+                    <button type="submit" class="link danger-text">刪除</button>
+                </form>
             </span>
         </li>
     </ul>

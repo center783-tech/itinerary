@@ -215,6 +215,11 @@ class SharingBookingFlowTest {
                 .andReturn().getResponse().getRedirectedUrl();
         String slug = find(body(mvc, get(pageUrl).session(owner)), "/book/([a-z0-9]{10})");
 
+        // 預約頁清單每一列都有「編輯」與「刪除」。
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/booking").session(owner)))
+                .contains("href=\"" + pageUrl + "\"").contains("action=\"" + pageUrl + "/delete\"")
+                .contains(">編輯<").doesNotContain("不需要帳號");
+
         mvc.perform(get(pageUrl).session(other)).andExpect(status().isNotFound());
         mvc.perform(post(pageUrl + "/delete").session(other).with(csrf())).andExpect(status().isNotFound());
         mvc.perform(get("/book/" + slug).session(other)).andExpect(status().isOk());
