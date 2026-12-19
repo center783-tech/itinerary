@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('登入')}"></head>
+<body>
+<main class="card">
+    <h1>Itinerary</h1>
+    <p class="notice" th:if="${param.registered}">註冊完成，請登入。</p>
+    <p class="notice" th:if="${param.logout}">你已登出。</p>
+    <p class="error" th:if="${param.error}">Email 或密碼不正確。</p>
+    <p class="error" th:if="${param.googleError}">Google 登入失敗，這個 Email 可能已用其他方式註冊。</p>
+
+    <form method="post" th:action="@{/login}">
+        <label>Email <input type="email" name="email" autocomplete="username" required autofocus></label>
+        <label>密碼 <input type="password" name="password" autocomplete="current-password" required></label>
+        <button type="submit">登入</button>
+    </form>
+
+    <a class="google" th:if="${googleEnabled}" th:href="@{/oauth2/authorization/google}">使用 Google 帳號登入</a>
+
+    <p class="muted">還沒有帳號？<a th:href="@{/register}">註冊</a></p>
+</main>
+</body>
+</html>

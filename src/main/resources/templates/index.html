@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('我的行事曆')}"></head>
+<body>
+<header class="topbar">
+    <strong>Itinerary</strong>
+    <span class="who" th:text="${me.displayName}">名稱</span>
+    <form method="post" th:action="@{/logout}"><button type="submit" class="link">登出</button></form>
+</header>
+<main class="layout">
+    <aside>
+        <h2>我的行事曆</h2>
+        <ul class="calendars">
+            <li th:each="m : ${calendars}">
+                <span class="swatch" th:style="'background:' + ${m.displayColor}"></span>
+                <span class="name" th:text="${m.calendar.name}">行事曆</span>
+                <span class="role" th:text="${m.calendar.personal} ? '個人' : ${m.role}">個人</span>
+            </li>
+        </ul>
+    </aside>
+    <section class="placeholder">
+        <p>月／週／日檢視會在第 2 階段加入。</p>
+    </section>
+</main>
+</body>
+</html>
