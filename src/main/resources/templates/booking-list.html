@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('預約頁')}"></head>
+<body>
+<header th:replace="~{chips :: topbar}"></header>
+<main class="page">
+    <h1>預約頁</h1>
+    <p class="muted">把預約頁的連結分享給別人,他們不需要帳號,就能在你空閒的時段挑一個預約,預約會出現在你的行事曆上。</p>
+
+    <ul class="rows" th:if="${!pages.isEmpty()}">
+        <li th:each="p : ${pages}">
+            <span>
+                <a th:href="@{/booking/{id}(id=${p.id})}" th:text="${p.title}">預約頁</a>
+                <span class="muted" th:text="'· ' + ${p.mode.label} + ' · ' + ${p.mode.name() == 'DATES' ? #lists.size(p.dateWindows) : #lists.size(p.windows)} + ' 個預約點 · ' + ${p.calendar.name}
+                                             + (${p.enabled} ? '' : ' · 已停用')"></span>
+                <br>
+                <a class="muted" th:if="${p.enabled}" th:href="@{/book/{slug}(slug=${p.slug})}"
+                   th:text="${baseUrl} + '/book/' + ${p.slug}">連結</a>
+            </span>
+        </li>
+    </ul>
+    <p class="muted" th:if="${pages.isEmpty()}">還沒有預約頁。</p>
+
+    <p><a class="button" th:if="${canCreate}" th:href="@{/booking/new}">+ 建立預約頁</a></p>
+</main>
+</body>
+</html>

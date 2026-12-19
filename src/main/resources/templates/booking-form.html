@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head(${page == null} ? '建立預約頁' : '編輯預約頁')}"></head>
+<body>
+<header th:replace="~{chips :: topbar}"></header>
+<main class="page">
+    <p><a th:href="@{/booking}">‹ 所有預約頁</a></p>
+    <h1 th:text="${page == null} ? '建立預約頁' : '編輯預約頁'">預約頁</h1>
+    <p class="notice" th:if="${param.saved}">已儲存。</p>
+
+    <div th:if="${page != null and page.enabled}">
+        <p class="muted">分享這個連結給想預約的人:</p>
+        <p><a th:href="@{/book/{slug}(slug=${page.slug})}" th:text="${baseUrl} + '/book/' + ${page.slug}">連結</a></p>
+    </div>
+
+    <form method="post" th:object="${form}" th:action="${page == null} ? @{/booking} : @{/booking/{id}(id=${page.id})}">
+        <p class="error" th:each="e : ${#fields.globalErrors()}" th:text="${e}"></p>
+
+        <label>標題
+            <input type="text" th:field="*{title}" maxlength="100" required placeholder="例如:30 分鐘諮詢">
+        </label>
+        <label>說明(可留空)
+            <textarea th:field="*{description}" rows="3" maxlength="2000"></textarea>
+        </label>
+        <label>預約會建立在哪個行事曆
+            <select th:field="*{calendarId}">
+                <option th:each="m : ${calendars}" th:value="${m.calendar.id}" th:text="${m.calendar.name}">行事曆</option>
+            </select>
+        </label>
+
+        <div class="when">
+            <label>至少提前幾小時預約 <input type="number" th:field="*{noticeHours}" min="0" max="720"></label>
+            <label>最多開放幾天後 <input type="number" th:field="*{daysAhead}" min="1" max="365"></label>
+            <label>一次最多連續預約幾個預約點 <input type="number" th:field="*{maxSlots}" min="1" max="10"></label>
+        </div>
+        <p class="muted">預約者可以在同一天一次預約好幾個「接在一起」的預約點(上一個的結束正好是下一個的開始)。設成 1 就只能預約單一預約點。</p>
+
+        <!-- 開放方式二選一;兩邊填的資料都會保留,切換不會弄丟 -->
+        <fieldset class="mode-picker">
+            <legend>開放方式</legend>
+            <label class="inline" th:each="m : ${modes}">
+                <input type="radio" th:field="*{mode}" th:value="${m}">
+                <span th:text="${m.name() == 'WEEKLY'} ? '每週固定:選星期幾,每週都有' : '指定日期:挑實際的日期,只有那幾天開放'">模式</span>
+            </label>
+        </fieldset>
+
+        <!-- 每週固定 -->
+        <fieldset class="weekdays-form" id="weekly-section">
+            <legend>每週固定的預約點(台北時間)</legend>
+            <p class="muted">勾選要開放的星期,再選數量:有幾個預約點就填幾組「開始到結束」,時間可以自由設定,長度也可以不同。
+                沒勾選的星期數量固定是 0。每個星期旁邊的日期是它最近一次的日期。</p>
+            <div class="day-block" th:each="d, st : *{days}">
+                <div class="day-head">
+                    <label class="inline">
+                        <input type="checkbox" class="day-on" th:field="*{days[__${st.index}__].enabled}">
+                        <strong th:text="${T(app.itinerary.web.BookingPageForm).dayName(st.index + 1)}">週一</strong>
+                    </label>
+                    <span class="muted" th:text="'下次 ' + ${#temporals.format(nextDates[st.index], 'M/d')}">下次 12/22</span>
+                    <label class="count">數量
+                        <select class="day-count" th:field="*{days[__${st.index}__].count}">
+                            <option th:each="n : ${#numbers.sequence(0, T(app.itinerary.web.BookingPageForm).MAX_POINTS_PER_DAY)}"
+                                    th:value="${n}" th:text="${n}">0</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="range-row" th:each="r, rt : ${d.ranges}">
+                    <span class="muted point-no" th:text="${rt.count}">1</span>
+                    <input type="time" th:field="*{days[__${st.index}__].ranges[__${rt.index}__].start}">
+                    <span>到</span>
+                    <input type="time" th:field="*{days[__${st.index}__].ranges[__${rt.index}__].end}">
+                </div>
+            </div>
+        </fieldset>
+
+        <!-- 指定日期 -->
+        <fieldset class="weekdays-form" id="dates-section" th:attr="data-today=${today}">
+            <legend>指定日期的預約點(台北時間)</legend>
+            <p class="muted">按「新增日期」挑日期,再選這天的數量並填每個預約點的開始與結束。已經過去的日期不會顯示。</p>
+            <div id="date-blocks">
+                <div class="day-block date-block" th:each="d, st : *{dateDays}">
+                    <div class="day-head">
+                        <input type="date" class="date-input" th:field="*{dateDays[__${st.index}__].date}"
+                               th:attr="min=${today}" required>
+                        <span class="date-weekday muted"></span>
+                        <label class="count">數量
+                            <select class="day-count" th:field="*{dateDays[__${st.index}__].count}">
+                                <option th:each="n : ${#numbers.sequence(1, T(app.itinerary.web.BookingPageForm).MAX_POINTS_PER_DAY)}"
+                                        th:value="${n}" th:text="${n}">1</option>
+                            </select>
+                        </label>
+                        <button type="button" class="link remove-date">移除</button>
+                    </div>
+                    <div class="range-row" th:each="r, rt : ${d.ranges}">
+                        <span class="muted point-no" th:text="${rt.count}">1</span>
+                        <input type="time" th:field="*{dateDays[__${st.index}__].ranges[__${rt.index}__].start}">
+                        <span>到</span>
+                        <input type="time" th:field="*{dateDays[__${st.index}__].ranges[__${rt.index}__].end}">
+                    </div>
+                </div>
+            </div>
+            <p><button type="button" id="add-date" class="button ghost">+ 新增日期</button></p>
+        </fieldset>
+
+        <!-- 新增日期時 JavaScript 複製這一塊,把 __IDX__ 換成下一個編號 -->
+        <template id="date-template">
+            <div class="day-block date-block">
+                <div class="day-head">
+                    <input type="date" class="date-input" name="dateDays[__IDX__].date" th:attr="min=${today}" required>
+                    <span class="date-weekday muted"></span>
+                    <label class="count">數量
+                        <select class="day-count" name="dateDays[__IDX__].count">
+                            <option th:each="n : ${#numbers.sequence(1, T(app.itinerary.web.BookingPageForm).MAX_POINTS_PER_DAY)}"
+                                    th:value="${n}" th:text="${n}">1</option>
+                        </select>
+                    </label>
+                    <button type="button" class="link remove-date">移除</button>
+                </div>
+                <div class="range-row" th:each="j : ${#numbers.sequence(0, T(app.itinerary.web.BookingPageForm).MAX_POINTS_PER_DAY - 1)}">
+                    <span class="muted point-no" th:text="${j + 1}">1</span>
+                    <input type="time" th:attr="name='dateDays[__IDX__].ranges[' + ${j} + '].start'">
+                    <span>到</span>
+                    <input type="time" th:attr="name='dateDays[__IDX__].ranges[' + ${j} + '].end'">
+                </div>
+            </div>
+        </template>
+
+        <label class="inline"><input type="checkbox" th:field="*{enabled}"> 開放預約(取消勾選會讓連結暫時失效)</label>
+
+        <div class="actions">
+            <button type="submit" th:text="${page == null} ? '建立' : '儲存'">儲存</button>
+            <a class="button ghost" th:href="@{/booking}">取消</a>
+        </div>
+    </form>
+
+    <section th:if="${page != null}">
+        <h2>即將到來的預約</h2>
+        <ul class="rows" th:if="${!upcoming.isEmpty()}">
+            <li th:each="b : ${upcoming}">
+                <span>
+                    <strong th:text="${#temporals.format(b.startAt.atZone(T(java.time.ZoneId).of('Asia/Taipei')), 'yyyy/M/d HH:mm')}">時間</strong>
+                    <span th:text="${b.bookerName}">姓名</span>
+                    <span class="muted" th:text="'· ' + ${b.bookerEmail}"></span>
+                    <span class="muted" th:if="${b.slotCount > 1}" th:text="'· ' + ${b.slotCount} + ' 個預約點'"></span>
+                    <span class="muted" th:if="${b.note}" th:text="'· ' + ${b.note}"></span>
+                </span>
+                <form method="post" th:action="@{/booking/{id}/bookings/{bid}/cancel(id=${page.id},bid=${b.id})}"
+                      onsubmit="return confirm('確定取消這筆預約?行事曆上的活動也會一起刪除。')">
+                    <button type="submit" class="link">取消預約</button>
+                </form>
+            </li>
+        </ul>
+        <p class="muted" th:if="${upcoming.isEmpty()}">目前沒有預約。</p>
+    </section>
+
+    <section th:if="${page != null}">
+        <form method="post" th:action="@{/booking/{id}/delete(id=${page.id})}"
+              onsubmit="return confirm('確定刪除這個預約頁?還沒發生的預約會一起取消,行事曆上的活動也會刪除。')">
+            <button type="submit" class="link danger-text">刪除預約頁</button>
+        </form>
+    </section>
+</main>
+<script>
+    (function () {
+        var WEEKDAYS = '日一二三四五六';
+
+        function pad(n) { return String(n).padStart(2, '0'); }
+
+        function clock(minute) { return pad(Math.floor(minute / 60)) + ':' + pad(minute % 60); }
+
+        function toMinute(text) {
+            var parts = (text || '').split(':');
+            return parts.length < 2 ? null : parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+        }
+
+        // 新顯示出來的預約點若還是空的,預設接在上一個的結束之後、長 60 分鐘(最晚到 23:59)。
+        function fillDefaults(rows, index) {
+            var inputs = rows[index].querySelectorAll('input[type=time]');
+            if (inputs[0].value || inputs[1].value) {
+                return;
+            }
+            var previousEnd = index > 0 ? toMinute(rows[index - 1].querySelectorAll('input[type=time]')[1].value) : null;
+            var start = previousEnd === null ? 9 * 60 : Math.min(previousEnd, 23 * 60);
+            inputs[0].value = clock(start);
+            inputs[1].value = clock(Math.min(start + 60, 23 * 60 + 59));
+        }
+
+        // 一個「星期」或「日期」區塊:數量決定顯示幾列預約點,沒顯示的列停用,所以不會送出。
+        function syncBlock(block) {
+            var on = block.querySelector('.day-on'); // 只有每週模式有勾選框
+            var select = block.querySelector('.day-count');
+            var active = on ? on.checked : true;
+            select.disabled = !active;
+            if (!active) {
+                select.value = '0';
+            } else if (select.value === '0' || select.value === '') {
+                select.value = '1';
+            }
+            Array.prototype.forEach.call(select.options, function (option) {
+                option.disabled = active && option.value === '0'; // 勾選後數量從 1 起
+            });
+            var count = parseInt(select.value, 10) || 0;
+            var rows = block.querySelectorAll('.range-row');
+            Array.prototype.forEach.call(rows, function (row, j) {
+                var show = active && j < count;
+                row.hidden = !show;
+                Array.prototype.forEach.call(row.querySelectorAll('input'), function (input) {
+                    input.disabled = !show;
+                });
+                if (show) {
+                    fillDefaults(rows, j);
+                }
+            });
+        }
+
+        function showWeekday(block) {
+            var input = block.querySelector('.date-input');
+            var label = block.querySelector('.date-weekday');
+            if (!input || !label) {
+                return;
+            }
+            var date = input.value ? new Date(input.value + 'T00:00:00') : null;
+            label.textContent = date && !isNaN(date) ? '(週' + WEEKDAYS.charAt(date.getDay()) + ')' : '';
+        }
+
+        function initBlock(block) {
+            block.addEventListener('change', function () { syncBlock(block); showWeekday(block); });
+            var remove = block.querySelector('.remove-date');
+            if (remove) {
+                remove.addEventListener('click', function () { block.remove(); });
+            }
+            syncBlock(block);
+            showWeekday(block);
+        }
+
+        Array.prototype.forEach.call(document.querySelectorAll('.day-block'), initBlock);
+
+        // 新增日期:複製範本,換上新的編號,日期預設為最後一個日期的隔天(沒有就是今天)。
+        var container = document.getElementById('date-blocks');
+        var section = document.getElementById('dates-section');
+        var nextIndex = container.querySelectorAll('.date-block').length;
+        document.getElementById('add-date').addEventListener('click', function () {
+            var html = document.getElementById('date-template').innerHTML.replace(/__IDX__/g, String(nextIndex++));
+            var holder = document.createElement('div');
+            holder.innerHTML = html;
+            var block = holder.firstElementChild;
+            var dates = container.querySelectorAll('.date-input');
+            var last = dates.length ? dates[dates.length - 1].value : '';
+            var base = last ? new Date(last + 'T00:00:00') : new Date(section.dataset.today + 'T00:00:00');
+            if (last) {
+                base.setDate(base.getDate() + 1);
+            }
+            block.querySelector('.date-input').value =
+                base.getFullYear() + '-' + pad(base.getMonth() + 1) + '-' + pad(base.getDate());
+            container.appendChild(block);
+            initBlock(block);
+        });
+
+        // 開放方式:只顯示選中的那一種(沒顯示的仍會送出,所以切換不會弄丟資料)。
+        var weekly = document.getElementById('weekly-section');
+        function syncMode() {
+            var checked = document.querySelector('input[name=mode]:checked');
+            var dates = checked && checked.value === 'DATES';
+            weekly.hidden = dates;
+            section.hidden = !dates;
+        }
+        Array.prototype.forEach.call(document.querySelectorAll('input[name=mode]'), function (radio) {
+            radio.addEventListener('change', syncMode);
+        });
+        syncMode();
+    })();
+</script>
+</body>
+</html>

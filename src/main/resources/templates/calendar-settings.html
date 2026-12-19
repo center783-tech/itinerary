@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('行事曆設定')}"></head>
+<body>
+<header th:replace="~{chips :: topbar}"></header>
+<main class="page" th:with="cal=${details.calendar}, mine=${details.me}">
+    <p><a th:href="@{/calendars}">‹ 所有行事曆</a></p>
+    <h1><span class="swatch" th:style="'background:' + ${mine.displayColor}"></span>
+        <span th:text="${cal.name}">行事曆</span></h1>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+    <p class="muted" th:text="'你的權限:' + ${mine.role.label}"></p>
+
+    <!-- 只有擁有者能改名稱與顏色 -->
+    <section th:if="${details.owner}">
+        <h2>名稱與顏色</h2>
+        <form method="post" th:action="@{/calendars/{id}(id=${cal.id})}" class="inline-form">
+            <label>名稱 <input type="text" name="name" th:value="${cal.name}" maxlength="100" required></label>
+            <label>顏色 <input type="color" name="color" th:value="${cal.color}"></label>
+            <button type="submit">儲存</button>
+        </form>
+    </section>
+
+    <!-- 每位成員自己的顯示偏好,不影響別人 -->
+    <section>
+        <h2>我的顯示方式</h2>
+        <form method="post" th:action="@{/calendars/{id}/preferences(id=${cal.id})}" class="inline-form">
+            <label class="inline"><input type="checkbox" name="visible" value="true" th:checked="${mine.visible}">
+                疊加顯示在月曆上</label>
+            <label>我看到的顏色 <input type="color" name="colorOverride" th:value="${mine.displayColor}"></label>
+            <button type="submit">儲存</button>
+        </form>
+        <form method="post" th:action="@{/calendars/{id}/preferences(id=${cal.id})}" th:if="${mine.colorOverride != null}">
+            <input type="hidden" name="visible" th:value="${mine.visible}">
+            <input type="hidden" name="colorOverride" value="">
+            <button type="submit" class="link">恢復行事曆原本的顏色</button>
+        </form>
+    </section>
+
+    <section th:if="${!details.members.isEmpty()}">
+        <h2>成員</h2>
+        <ul class="rows">
+            <li th:each="m : ${details.members}">
+                <span>
+                    <span th:text="${m.user.displayName}">名稱</span>
+                    <span class="muted" th:text="'· ' + ${m.user.email}"></span>
+                </span>
+                <span class="row-actions">
+                    <!-- 擁有者可以調整其他人的權限或移除他們 -->
+                    <th:block th:if="${details.owner and m.role.name() != 'OWNER'}">
+                        <form method="post" th:action="@{/calendars/{id}/members/{mid}(id=${cal.id},mid=${m.id})}">
+                            <select name="role" onchange="this.form.submit()">
+                                <option th:each="r : ${roles}" th:value="${r}" th:text="${r.label}"
+                                        th:selected="${r == m.role}">權限</option>
+                            </select>
+                        </form>
+                        <form method="post" th:action="@{/calendars/{id}/members/{mid}/delete(id=${cal.id},mid=${m.id})}"
+                              onsubmit="return confirm('確定移除這位成員?')">
+                            <button type="submit" class="link">移除</button>
+                        </form>
+                    </th:block>
+                    <span class="muted" th:if="${!details.owner or m.role.name() == 'OWNER'}" th:text="${m.role.label}"></span>
+                </span>
+            </li>
+        </ul>
+    </section>
+
+    <section th:if="${details.owner}">
+        <h2>邀請</h2>
+        <p class="muted">對方用這個 Email 登入後,會在「管理行事曆」看到邀請並選擇接受。不會寄信。</p>
+        <ul class="rows" th:if="${!details.invitations.isEmpty()}">
+            <li th:each="i : ${details.invitations}">
+                <span>
+                    <span th:text="${i.email}">a@b.c</span>
+                    <span class="muted" th:text="'· ' + ${i.role.label} + ' · 等待接受'"></span>
+                </span>
+                <form method="post" th:action="@{/calendars/{id}/invitations/{iid}/delete(id=${cal.id},iid=${i.id})}">
+                    <button type="submit" class="link">取消邀請</button>
+                </form>
+            </li>
+        </ul>
+        <form method="post" th:action="@{/calendars/{id}/invitations(id=${cal.id})}" class="inline-form">
+            <label>Email <input type="email" name="email" required></label>
+            <label>權限
+                <select name="role">
+                    <option th:each="r : ${roles}" th:value="${r}" th:text="${r.label}">權限</option>
+                </select>
+            </label>
+            <button type="submit">送出邀請</button>
+        </form>
+    </section>
+
+    <!-- 非擁有者可以自己退出 -->
+    <section th:if="${!details.owner}">
+        <form method="post" th:action="@{/calendars/{id}/members/{mid}/delete(id=${cal.id},mid=${mine.id})}"
+              onsubmit="return confirm('確定退出這個行事曆?')">
+            <input type="hidden" name="leaving" value="true">
+            <button type="submit" class="link">退出這個行事曆</button>
+        </form>
+    </section>
+
+    <section th:if="${details.owner and !cal.personal}">
+        <form method="post" th:action="@{/calendars/{id}/delete(id=${cal.id})}"
+              onsubmit="return confirm('確定刪除?所有活動與成員都會一起刪除,無法復原。')">
+            <button type="submit" class="link danger-text">刪除這個行事曆</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>

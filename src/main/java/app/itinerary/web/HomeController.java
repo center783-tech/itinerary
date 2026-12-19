@@ -1,25 +1,116 @@
 package app.itinerary.web;
 
 import app.itinerary.calendar.CalendarService;
+import app.itinerary.calendar.DayView;
+import app.itinerary.calendar.EventService;
+import app.itinerary.calendar.Occurrence;
 import app.itinerary.security.ItineraryPrincipal;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 public class HomeController {
 
-    private final CalendarService calendarService;
+    private static final String WEEKDAY_NAMES = "日一二三四五六";
 
-    public HomeController(CalendarService calendarService) {
+    private final CalendarService calendarService;
+    private final EventService eventService;
+    private final ZoneId zone;
+
+    public HomeController(CalendarService calendarService, EventService eventService, ZoneId zone) {
         this.calendarService = calendarService;
+        this.eventService = eventService;
+        this.zone = zone;
     }
 
     @GetMapping("/")
-    String home(@AuthenticationPrincipal ItineraryPrincipal principal, Model model) {
+    String home(@AuthenticationPrincipal ItineraryPrincipal principal,
+                @RequestParam(defaultValue = "month") String view,
+                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                Model model) {
+        LocalDate today = LocalDate.now(zone);
+        LocalDate day = date != null ? date : today;
+        String mode = normalizeView(view);
+
+        // first..last 是這個檢視要畫出的第一天與最後一天。
+        // 月檢視會多畫前後幾天(補滿第一週與最後一週,週日為一週的開頭);
+        // prev/next 是「上一個/下一個」按鈕要跳到的日期。
+        LocalDate first;
+        LocalDate last;
+        switch (mode) {
+            case "week" -> {
+                first = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
+                last = first.plusDays(6);
+                model.addAttribute("prevDate", day.minusWeeks(1));
+                model.addAttribute("nextDate", day.plusWeeks(1));
+                model.addAttribute("title", weekTitle(first, last));
+            }
+            case "day" -> {
+                first = day;
+                last = day;
+                model.addAttribute("prevDate", day.minusDays(1));
+                model.addAttribute("nextDate", day.plusDays(1));
+                model.addAttribute("title", "%d 年 %d 月 %d 日(週%s)".formatted(
+                        day.getYear(), day.getMonthValue(), day.getDayOfMonth(), weekdayName(day)));
+            }
+            default -> {
+                LocalDate monthStart = day.withDayOfMonth(1);
+                first = monthStart.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
+                last = day.with(TemporalAdjusters.lastDayOfMonth()).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY));
+                model.addAttribute("prevDate", monthStart.minusMonths(1));
+                model.addAttribute("nextDate", monthStart.plusMonths(1));
+                model.addAttribute("title", "%d 年 %d 月".formatted(day.getYear(), day.getMonthValue()));
+            }
+        }
+
+        List<Occurrence> occurrences = eventService.occurrences(principal.getUserId(), first, last);
+        // 一次查出整段範圍的場次,再分配到每一天的格子,避免每一天各查一次資料庫。
+        List<DayView> days = new ArrayList<>();
+        for (LocalDate d = first; !d.isAfter(last); d = d.plusDays(1)) {
+            days.add(DayView.of(d, d.getMonthValue() == day.getMonthValue(), today, occurrences));
+        }
+
         model.addAttribute("me", principal);
         model.addAttribute("calendars", calendarService.calendarList(principal.getUserId()));
+        model.addAttribute("invitationCount", calendarService.pendingInvitations(principal.getUserId()).size());
+        model.addAttribute("canCreate", !eventService.editableCalendars(principal.getUserId()).isEmpty());
+        model.addAttribute("view", mode);
+        model.addAttribute("date", day);
+        model.addAttribute("today", today);
+        model.addAttribute("days", days);
+        // 月檢視的格子要按「一週一列」排,每 7 天切成一列(範圍起點是週日,一定整除)。
+        model.addAttribute("weeks", IntStream.range(0, days.size() / 7)
+                .mapToObj(w -> days.subList(w * 7, w * 7 + 7)).toList());
+        model.addAttribute("weekdayNames", WEEKDAY_NAMES.chars().mapToObj(c -> String.valueOf((char) c)).toList());
+        model.addAttribute("hours", IntStream.range(0, 24).boxed().toList());
         return "index";
+    }
+
+    private static String normalizeView(String view) {
+        return "week".equals(view) || "day".equals(view) ? view : "month";
+    }
+
+    /** DayOfWeek 的 1 是週一、7 是週日;對 7 取餘數後 0 = 週日、1 = 週一……,剛好對上「日一二三四五六」。 */
+    private static String weekdayName(LocalDate date) {
+        return String.valueOf(WEEKDAY_NAMES.charAt(date.getDayOfWeek().getValue() % 7));
+    }
+
+    private static String weekTitle(LocalDate first, LocalDate last) {
+        String start = "%d 年 %d 月 %d 日".formatted(first.getYear(), first.getMonthValue(), first.getDayOfMonth());
+        String end = first.getYear() == last.getYear()
+                ? "%d 月 %d 日".formatted(last.getMonthValue(), last.getDayOfMonth())
+                : "%d 年 %d 月 %d 日".formatted(last.getYear(), last.getMonthValue(), last.getDayOfMonth());
+        return start + " – " + end;
     }
 }

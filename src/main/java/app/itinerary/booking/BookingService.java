@@ -1,0 +1,547 @@
+package app.itinerary.booking;
+
+import app.itinerary.calendar.Calendar;
+import app.itinerary.calendar.CalendarMember;
+import app.itinerary.calendar.CalendarMemberRepository;
+import app.itinerary.calendar.Event;
+import app.itinerary.calendar.EventCommand;
+import app.itinerary.calendar.EventRepository;
+import app.itinerary.calendar.EventService;
+import app.itinerary.calendar.Occurrence;
+import app.itinerary.calendar.RecurrenceFreq;
+import app.itinerary.user.AppUser;
+import app.itinerary.user.AppUserRepository;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class BookingService {
+
+    private static final int MAX_NAME = 100;
+    private static final int MAX_NOTE = 1000;
+    /** 一天最多幾個預約點。 */
+    public static final int MAX_POINTS_PER_DAY = 12;
+    /** 指定日期模式最多選幾個日期。 */
+    public static final int MAX_DATES = 62;
+    private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+    private static final SecureRandom RANDOM = new SecureRandom();
+    /** 網址代號用的字元,拿掉容易看錯的 0/o、1/l。 */
+    private static final String SLUG_CHARS = "abcdefghijkmnpqrstuvwxyz23456789";
+    private static final int SLUG_LENGTH = 10;
+
+    private final BookingPageRepository pages;
+    private final BookingRepository bookings;
+    private final EventService events;
+    private final EventRepository eventRows;
+    private final CalendarMemberRepository members;
+    private final AppUserRepository users;
+    private final Clock clock;
+    private final ZoneId zone;
+
+    public BookingService(BookingPageRepository pages, BookingRepository bookings, EventService events,
+                          EventRepository eventRows, CalendarMemberRepository members, AppUserRepository users,
+                          Clock clock, ZoneId zone) {
+        this.pages = pages;
+        this.bookings = bookings;
+        this.events = events;
+        this.eventRows = eventRows;
+        this.members = members;
+        this.users = users;
+        this.clock = clock;
+        this.zone = zone;
+    }
+
+    /** 一個可預約的時段。 */
+    public record Slot(ZonedDateTime start, ZonedDateTime end) {
+    }
+
+    /** 某一天的所有可預約時段,給公開頁面顯示用。 */
+    public record DaySlots(LocalDate date, List<Slot> slots) {
+        public String label() {
+            return "%d 年 %d 月 %d 日(週%s)".formatted(date.getYear(), date.getMonthValue(), date.getDayOfMonth(),
+                    "日一二三四五六".charAt(date.getDayOfWeek().getValue() % 7));
+        }
+    }
+
+    /** 預約頁主人在表單填的設定。 */
+    public record PageCommand(Long calendarId, String title, String description,
+                              int noticeHours, int daysAhead, boolean enabled, List<BookingWindow> windows,
+                              int maxSlots, ScheduleMode mode, List<BookingDateWindow> dateWindows) {
+
+        /** 沒特別指定時,預約者一次最多連續預約 {@value #DEFAULT_MAX_SLOTS} 個預約點。 */
+        public static final int DEFAULT_MAX_SLOTS = 4;
+
+        /** 每週固定模式,指定一次最多連續預約幾個預約點。 */
+        public PageCommand(Long calendarId, String title, String description,
+                           int noticeHours, int daysAhead, boolean enabled, List<BookingWindow> windows,
+                           int maxSlots) {
+            this(calendarId, title, description, noticeHours, daysAhead, enabled, windows, maxSlots,
+                    ScheduleMode.WEEKLY, List.of());
+        }
+
+        public PageCommand(Long calendarId, String title, String description,
+                           int noticeHours, int daysAhead, boolean enabled, List<BookingWindow> windows) {
+            this(calendarId, title, description, noticeHours, daysAhead, enabled, windows, DEFAULT_MAX_SLOTS);
+        }
+    }
+
+    /** 挑的時段已經不能預約(被預約走、已過期或超出開放範圍)。 */
+    public static class SlotUnavailableException extends RuntimeException {
+        public SlotUnavailableException() {
+            super("這個時段已經無法預約,請重新選擇");
+        }
+    }
+
+    // ---------------------------------------------------------------- 主人管理
+
+    @Transactional(readOnly = true)
+    public List<BookingPage> pagesOf(Long userId) {
+        return pages.findByOwner(userId);
+    }
+
+    /** 只有主人看得到自己的預約頁;別人一律當作不存在。 */
+    @Transactional(readOnly = true)
+    public BookingPage getOwned(Long pageId, Long userId) {
+        return pages.findWithOwner(pageId)
+                .filter(p -> p.getOwner().getId().equals(userId))
+                .orElseThrow(BookingService::notFound);
+    }
+
+    @Transactional
+    public BookingPage createPage(Long userId, PageCommand command) {
+        AppUser owner = users.findById(userId).orElseThrow(BookingService::notFound);
+        BookingPage page = new BookingPage(owner, editableCalendar(command.calendarId(), userId), newSlug());
+        apply(page, command);
+        return pages.save(page);
+    }
+
+    @Transactional
+    public BookingPage updatePage(Long pageId, Long userId, PageCommand command) {
+        BookingPage page = getOwned(pageId, userId);
+        if (!page.getCalendar().getId().equals(command.calendarId())) {
+            page.setCalendar(editableCalendar(command.calendarId(), userId));
+        }
+        apply(page, command);
+        return page;
+    }
+
+    /**
+     * 刪除預約頁。還沒發生的預約要連同行事曆上的活動一起刪,免得留下沒人處理的空殼;
+     * 已經發生的預約只是歷史紀錄,活動留著,預約資料由資料庫的 ON DELETE CASCADE 清掉。
+     */
+    @Transactional
+    public void deletePage(Long pageId, Long userId) {
+        BookingPage page = getOwned(pageId, userId);
+        for (Booking booking : bookings.findUpcoming(pageId, clock.instant())) {
+            removeBooking(booking);
+        }
+        pages.delete(page);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Booking> upcomingBookings(Long pageId, Long userId) {
+        getOwned(pageId, userId);
+        return bookings.findUpcoming(pageId, clock.instant());
+    }
+
+    @Transactional
+    public void cancelByOwner(Long bookingId, Long userId) {
+        Booking booking = bookings.findWithPage(bookingId)
+                .filter(b -> b.getPage().getOwner().getId().equals(userId))
+                .orElseThrow(BookingService::notFound);
+        removeBooking(booking);
+    }
+
+    // ---------------------------------------------------------------- 公開預約
+
+    /** 停用的預約頁對外就像不存在。 */
+    @Transactional(readOnly = true)
+    public BookingPage findPublic(String slug) {
+        return pages.findBySlugWithOwner(slug)
+                .filter(BookingPage::isEnabled)
+                .orElseThrow(BookingService::notFound);
+    }
+
+    /**
+     * 從 {@code from} 起連續 {@code days} 天裡,有可預約時段的日子。
+     * {@code count} 是預約者需要的連續時段數,只列出後面連續 count 格都空著的開始時間。
+     */
+    @Transactional(readOnly = true)
+    public List<DaySlots> daysWithSlots(BookingPage page, LocalDate from, int days, int count) {
+        Map<LocalDate, List<Slot>> byDay = new LinkedHashMap<>();
+        for (Slot slot : slots(page, from, from.plusDays(days - 1L), count)) {
+            byDay.computeIfAbsent(slot.start().toLocalDate(), d -> new ArrayList<>()).add(slot);
+        }
+        return byDay.entrySet().stream().map(e -> new DaySlots(e.getKey(), e.getValue())).toList();
+    }
+
+    /** 單一時段(一格)的可預約清單。 */
+    @Transactional(readOnly = true)
+    public List<Slot> slots(BookingPage page, LocalDate first, LocalDate last) {
+        return slots(page, first, last, 1);
+    }
+
+    /**
+     * 預約者要連續 {@code count} 個預約點時,所有還能預約的「整段」。
+     * <p>「連續」是指一個接著一個:上一個的結束時間正好等於下一個的開始時間。
+     * 預約點依開始時間排序後,同一天的預約點不會互相重疊,所以只要看排序後相鄰的兩個是否銜接,
+     * 往後連續檢查 count - 1 次都銜接,就是一整段;傳回的 Slot 從第一個的開頭到最後一個的結尾。
+     */
+    @Transactional(readOnly = true)
+    public List<Slot> slots(BookingPage page, LocalDate first, LocalDate last, int count) {
+        List<Slot> singles = singleSlots(page, first, last);
+        if (count <= 1) {
+            return singles;
+        }
+        List<Slot> ranges = new ArrayList<>();
+        for (int i = 0; i + count <= singles.size(); i++) {
+            boolean adjacent = true;
+            for (int k = i; k < i + count - 1 && adjacent; k++) {
+                adjacent = singles.get(k).end().toInstant().equals(singles.get(k + 1).start().toInstant());
+            }
+            if (adjacent) {
+                ranges.add(new Slot(singles.get(i).start(), singles.get(i + count - 1).end()));
+            }
+        }
+        return ranges;
+    }
+
+    /**
+     * 算出 first..last(含)之間所有還能預約的單一預約點。
+     * <p>每週設定的每一段「開始–結束」就是一個預約點,再扣掉:
+     * 提前通知時間內的、超出開放天數的、主人行事曆上已經有活動的、這個頁面已被預約的。
+     */
+    private List<Slot> singleSlots(BookingPage page, LocalDate first, LocalDate last) {
+        LocalDate today = LocalDate.now(clock.withZone(zone));
+        // 只開放「今天」到「今天 + daysAhead」;要求的範圍超出時就截短。
+        LocalDate from = first.isBefore(today) ? today : first;
+        LocalDate to = last.isAfter(today.plusDays(page.getDaysAhead())) ? today.plusDays(page.getDaysAhead()) : last;
+        if (from.isAfter(to)) {
+            return List.of();
+        }
+        Instant earliest = clock.instant().plus(Duration.ofHours(page.getNoticeHours()));
+
+        // 主人所有看得到的行事曆上「有時間」的活動都算忙碌(含只能看忙碌時段的行事曆)。
+        // 全天活動不擋預約:它常是提醒或假日標記,擋掉整天通常不是主人要的。
+        List<Occurrence> busy = events.occurrences(page.getOwner().getId(), from, to).stream()
+                .filter(o -> !o.allDay())
+                .toList();
+        List<Booking> taken = bookings.findOverlapping(page.getId(),
+                from.atStartOfDay(zone).toInstant(), to.plusDays(1).atStartOfDay(zone).toInstant());
+
+        List<Slot> result = new ArrayList<>();
+        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+            for (TimeRange window : pointsOn(page, day)) {
+                ZonedDateTime start = day.atTime(window.start()).atZone(zone);
+                ZonedDateTime end = day.atTime(window.end()).atZone(zone);
+                if (start.toInstant().isBefore(earliest)) {
+                    continue;
+                }
+                boolean clashesWithEvent = busy.stream().anyMatch(o -> overlaps(
+                        o.start().toInstant(), o.end().toInstant(), start.toInstant(), end.toInstant()));
+                boolean clashesWithBooking = taken.stream().anyMatch(b -> overlaps(
+                        b.getStartAt(), b.getEndAt(), start.toInstant(), end.toInstant()));
+                if (!clashesWithEvent && !clashesWithBooking) {
+                    result.add(new Slot(start, end));
+                }
+            }
+        }
+        result.sort(Comparator.comparing(Slot::start));
+        return result;
+    }
+
+    /** 一個預約點當天的開始與結束時間。 */
+    private record TimeRange(LocalTime start, LocalTime end) {
+    }
+
+    /**
+     * 某一天有哪些預約點,看預約頁選的開放方式:
+     * 每週固定 → 這個星期幾設定的預約點;指定日期 → 主人挑的那個日期上的預約點。
+     * 另一種模式的設定仍保留在資料庫,但不會產生任何時段。
+     */
+    private static List<TimeRange> pointsOn(BookingPage page, LocalDate day) {
+        List<TimeRange> points = new ArrayList<>();
+        if (page.getMode() == ScheduleMode.DATES) {
+            for (BookingDateWindow w : page.getDateWindows()) {
+                if (w.date().equals(day)) {
+                    points.add(new TimeRange(w.startTime(), w.endTime()));
+                }
+            }
+        } else {
+            for (BookingWindow w : page.getWindows()) {
+                if (w.dayOfWeek() == day.getDayOfWeek().getValue()) {
+                    points.add(new TimeRange(w.startTime(), w.endTime()));
+                }
+            }
+        }
+        return points;
+    }
+
+    /** 從這個開始時間起連續 {@code count} 個預約點,現在是不是都合法且仍可預約。 */
+    @Transactional(readOnly = true)
+    public Optional<Slot> findSlot(BookingPage page, LocalDateTime start, int count) {
+        ZonedDateTime wanted = start.atZone(zone);
+        LocalDate day = wanted.toLocalDate();
+        return slots(page, day, day, count).stream().filter(s -> s.start().equals(wanted)).findFirst();
+    }
+
+    public Optional<Slot> findSlot(BookingPage page, LocalDateTime start) {
+        return findSlot(page, start, 1);
+    }
+
+    /**
+     * 預約一個時段並在主人的行事曆上建立活動。
+     *
+     * @throws SlotUnavailableException 時段已不可預約
+     * @throws IllegalArgumentException 姓名、Email 或備註不合規格
+     */
+    @Transactional
+    public Booking book(String slug, LocalDateTime start, String name, String email, String note) {
+        return book(slug, start, 1, name, email, note);
+    }
+
+    /** 連續預約 {@code count} 個時段;整段會變成行事曆上的一筆活動。 */
+    @Transactional
+    public Booking book(String slug, LocalDateTime start, int count, String name, String email, String note) {
+        // 第一件事就是鎖住預約頁。順序很重要:MySQL 在交易內第一次「不加鎖的讀取」就會固定快照,
+        // 如果先讀了預約資料才排隊等鎖,就會看到過期的畫面,以為時段還空著。
+        BookingPage page = pages.findBySlugForUpdate(slug)
+                .filter(BookingPage::isEnabled)
+                .orElseThrow(BookingService::notFound);
+        if (count < 1 || count > page.getMaxSlots()) {
+            throw new IllegalArgumentException("一次最多預約 " + page.getMaxSlots() + " 個時段");
+        }
+        String cleanName = name == null ? "" : name.trim();
+        String cleanEmail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        String cleanNote = note == null || note.isBlank() ? null : note.trim();
+        if (cleanName.isEmpty() || cleanName.length() > MAX_NAME) {
+            throw new IllegalArgumentException("請輸入姓名(最多 " + MAX_NAME + " 字)");
+        }
+        if (cleanEmail.length() > 255 || !EMAIL.matcher(cleanEmail).matches()) {
+            throw new IllegalArgumentException("Email 格式不正確");
+        }
+        if (cleanNote != null && cleanNote.length() > MAX_NOTE) {
+            throw new IllegalArgumentException("備註最多 " + MAX_NOTE + " 字");
+        }
+
+        // 不信任瀏覽器送來的時間:重新算一次可預約時段,開始時間必須真的在名單裡。
+        Slot slot = findSlot(page, start, count).orElseThrow(SlotUnavailableException::new);
+
+        String description = "預約者:" + cleanName + "\nEmail:" + cleanEmail
+                + (count > 1 ? "\n預約點數:" + count : "")
+                + (cleanNote == null ? "" : "\n備註:" + cleanNote);
+        Event event;
+        try {
+            event = events.create(page.getOwner().getId(), new EventCommand(
+                    page.getCalendar().getId(), "預約:" + cleanName, description, null, false,
+                    slot.start().toLocalDate(), slot.start().toLocalTime(),
+                    slot.end().toLocalDate(), slot.end().toLocalTime(),
+                    RecurrenceFreq.NONE, 1, null));
+        } catch (AccessDeniedException | ResponseStatusException e) {
+            // 主人已經不能編輯目標行事曆(被移除或降權),這個預約頁暫時不能用。
+            throw new IllegalArgumentException("這個預約頁目前無法使用");
+        }
+
+        // saveAndFlush 讓唯一鍵 (page_id, start_at) 立刻檢查:同一時間兩個人一起預約時,
+        // 後到的會丟出 DataIntegrityViolationException,交易回復,活動也不會留下。
+        return bookings.saveAndFlush(new Booking(page, event.getId(), slot.start().toInstant(),
+                slot.end().toInstant(), cleanName, cleanEmail, cleanNote, newToken(), count));
+    }
+
+    @Transactional(readOnly = true)
+    public Booking findByToken(String token) {
+        return bookings.findByToken(token).orElseThrow(BookingService::notFound);
+    }
+
+    /** 預約者用連結取消;已經開始的預約不能取消。 */
+    @Transactional
+    public void cancel(String token) {
+        Booking booking = findByToken(token);
+        if (!booking.getStartAt().isAfter(clock.instant())) {
+            throw new IllegalArgumentException("已經開始的預約不能取消");
+        }
+        removeBooking(booking);
+    }
+
+    // ---------------------------------------------------------------- 內部
+
+    /**
+     * 刪除預約與它在行事曆上的活動。順序不能反:先刪預約再刪活動,
+     * 否則資料庫會因為 ON DELETE CASCADE 先把預約刪掉,Hibernate 隨後再刪就找不到那一列而失敗。
+     */
+    private void removeBooking(Booking booking) {
+        bookings.delete(booking);
+        eventRows.deleteById(booking.getEventId());
+    }
+
+    private void apply(BookingPage page, PageCommand c) {
+        String title = c.title() == null ? "" : c.title().trim();
+        if (title.isEmpty() || title.length() > 100) {
+            throw new IllegalArgumentException("標題需為 1 到 100 個字");
+        }
+        if (c.description() != null && c.description().length() > 2000) {
+            throw new IllegalArgumentException("說明最多 2000 字");
+        }
+        if (c.noticeHours() < 0 || c.noticeHours() > 720) {
+            throw new IllegalArgumentException("提前通知時間需在 0 到 720 小時之間");
+        }
+        if (c.daysAhead() < 1 || c.daysAhead() > 365) {
+            throw new IllegalArgumentException("開放天數需在 1 到 365 天之間");
+        }
+        if (c.maxSlots() < 1 || c.maxSlots() > 10) {
+            throw new IllegalArgumentException("一次最多預約的時段數需在 1 到 10 之間");
+        }
+        ScheduleMode mode = c.mode() == null ? ScheduleMode.WEEKLY : c.mode();
+        List<BookingWindow> weekly = c.windows() == null ? List.of() : c.windows();
+        List<BookingDateWindow> dated = c.dateWindows() == null ? List.of() : c.dateWindows();
+        // 被選到的模式一定要有預約點;沒被選到的模式有填就一併檢查並保留,以後切回去還在。
+        validateWindows(weekly, mode == ScheduleMode.WEEKLY);
+        validateDateWindows(dated, mode == ScheduleMode.DATES);
+
+        page.setTitle(title);
+        page.setDescription(c.description() == null || c.description().isBlank() ? null : c.description().trim());
+        page.setNoticeHours(c.noticeHours());
+        page.setDaysAhead(c.daysAhead());
+        page.setMaxSlots(c.maxSlots());
+        page.setEnabled(c.enabled());
+        page.setMode(mode);
+        // 先複製再清空:傳進來的清單可能就是 page 自己的集合,直接清空會把來源一起清掉。
+        List<BookingWindow> weeklyCopy = List.copyOf(weekly);
+        page.getWindows().clear();
+        page.getWindows().addAll(weeklyCopy);
+        List<BookingDateWindow> datedCopy = List.copyOf(dated);
+        page.getDateWindows().clear();
+        page.getDateWindows().addAll(datedCopy);
+    }
+
+    /**
+     * 每個「開始–結束」都是一個預約點,所以同一天的預約點不能互相重疊:
+     * 重疊的話同一段時間會被當成兩個點,兩個人可以同時預約到同一段時間。
+     * 做法是把每天的預約點依開始時間排序,後一個的開始不能早於前一個的結束。
+     */
+    private static void validateWindows(List<BookingWindow> windows, boolean required) {
+        if (windows.isEmpty()) {
+            if (required) {
+                throw new IllegalArgumentException("請至少開放一個預約點");
+            }
+            return;
+        }
+        Map<Integer, List<BookingWindow>> byDay = new TreeMap<>();
+        for (BookingWindow w : windows) {
+            if (w.dayOfWeek() < 1 || w.dayOfWeek() > 7) {
+                throw new IllegalArgumentException("可預約的星期不正確");
+            }
+            if (w.startTime() == null || w.endTime() == null || !w.endTime().isAfter(w.startTime())) {
+                throw new IllegalArgumentException("每個預約點的結束時間必須晚於開始時間");
+            }
+            byDay.computeIfAbsent(w.dayOfWeek(), d -> new ArrayList<>()).add(w);
+        }
+        for (List<BookingWindow> day : byDay.values()) {
+            if (day.size() > MAX_POINTS_PER_DAY) {
+                throw new IllegalArgumentException("一天最多 " + MAX_POINTS_PER_DAY + " 個預約點");
+            }
+            day.sort(Comparator.comparing(BookingWindow::startTime));
+            for (int i = 1; i < day.size(); i++) {
+                if (day.get(i).startTime().isBefore(day.get(i - 1).endTime())) {
+                    throw new IllegalArgumentException("同一天的預約點時間不能重疊");
+                }
+            }
+        }
+    }
+
+    /** 指定日期模式的檢查,規則和每週模式一樣,只是「哪一天」是實際日期;日期數量也有上限。 */
+    private static void validateDateWindows(List<BookingDateWindow> windows, boolean required) {
+        if (windows.isEmpty()) {
+            if (required) {
+                throw new IllegalArgumentException("請至少選一個日期並開放一個預約點");
+            }
+            return;
+        }
+        Map<LocalDate, List<BookingDateWindow>> byDate = new TreeMap<>();
+        for (BookingDateWindow w : windows) {
+            if (w.date() == null) {
+                throw new IllegalArgumentException("請選擇日期");
+            }
+            if (w.startTime() == null || w.endTime() == null || !w.endTime().isAfter(w.startTime())) {
+                throw new IllegalArgumentException("每個預約點的結束時間必須晚於開始時間");
+            }
+            byDate.computeIfAbsent(w.date(), d -> new ArrayList<>()).add(w);
+        }
+        if (byDate.size() > MAX_DATES) {
+            throw new IllegalArgumentException("最多選 " + MAX_DATES + " 個日期");
+        }
+        for (List<BookingDateWindow> day : byDate.values()) {
+            if (day.size() > MAX_POINTS_PER_DAY) {
+                throw new IllegalArgumentException("一天最多 " + MAX_POINTS_PER_DAY + " 個預約點");
+            }
+            day.sort(Comparator.comparing(BookingDateWindow::startTime));
+            for (int i = 1; i < day.size(); i++) {
+                if (day.get(i).startTime().isBefore(day.get(i - 1).endTime())) {
+                    throw new IllegalArgumentException("同一天的預約點時間不能重疊");
+                }
+            }
+        }
+    }
+
+    private CalendarMember editableMember(Long calendarId, Long userId) {
+        CalendarMember member = members.findByCalendarIdAndUserId(calendarId, userId)
+                .orElseThrow(BookingService::notFound);
+        if (!member.getRole().canEditEvents()) {
+            throw new AccessDeniedException("沒有這個行事曆的編輯權限");
+        }
+        return member;
+    }
+
+    private Calendar editableCalendar(Long calendarId, Long userId) {
+        return editableMember(calendarId, userId).getCalendar();
+    }
+
+    private String newSlug() {
+        String slug;
+        do {
+            StringBuilder sb = new StringBuilder(SLUG_LENGTH);
+            for (int i = 0; i < SLUG_LENGTH; i++) {
+                sb.append(SLUG_CHARS.charAt(RANDOM.nextInt(SLUG_CHARS.length())));
+            }
+            slug = sb.toString();
+        } while (pages.existsBySlug(slug));
+        return slug;
+    }
+
+    /** 24 個隨機位元組轉成 32 個網址安全字元,猜不到。 */
+    private static String newToken() {
+        byte[] bytes = new byte[24];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static boolean overlaps(Instant aStart, Instant aEnd, Instant bStart, Instant bEnd) {
+        return aStart.isBefore(bEnd) && bStart.isBefore(aEnd);
+    }
+
+    private static ResponseStatusException notFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+}

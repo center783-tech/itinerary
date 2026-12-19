@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('已取消')}"></head>
+<body>
+<main class="card wide public">
+    <h1>預約已取消</h1>
+    <p class="muted">那個時段已經釋出,別人可以預約。</p>
+    <p th:if="${page.enabled}"><a class="button" th:href="@{/book/{slug}(slug=${page.slug})}">重新預約</a></p>
+</main>
+</body>
+</html>

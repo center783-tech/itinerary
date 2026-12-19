@@ -1,0 +1,249 @@
+package app.itinerary.web;
+
+import app.itinerary.booking.BookingDateWindow;
+import app.itinerary.booking.BookingPage;
+import app.itinerary.booking.BookingService;
+import app.itinerary.booking.BookingWindow;
+import app.itinerary.booking.ScheduleMode;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.format.annotation.DateTimeFormat;
+
+/**
+ * 預約頁設定表單。每個星期一區(共 7 區):勾選才開放,「數量」下拉選單決定那天有幾個預約點,
+ * 每個預約點各自填「開始」與「結束」時間,可以自由設定、長度也可以不同。
+ * 例如週一數量 2:09:00–10:00 與 10:00–11:30 就是兩個預約點。
+ * <p>開放方式二選一({@link ScheduleMode}):每週固定(用上面的 7 個星期),
+ * 或指定日期(一個個挑實際日期,每個日期各自設定預約點,放在 {@code dateDays})。兩邊的設定都保留。
+ */
+public class BookingPageForm {
+
+    public static final int MAX_POINTS_PER_DAY = BookingService.MAX_POINTS_PER_DAY;
+
+    /** 一個預約點的開始與結束時間。 */
+    public static class Range {
+        @DateTimeFormat(iso = DateTimeFormat.ISO.TIME)
+        private LocalTime start;
+
+        @DateTimeFormat(iso = DateTimeFormat.ISO.TIME)
+        private LocalTime end;
+
+        public Range() {
+        }
+
+        Range(LocalTime start, LocalTime end) {
+            this.start = start;
+            this.end = end;
+        }
+
+        public LocalTime getStart() { return start; }
+        public void setStart(LocalTime start) { this.start = start; }
+        public LocalTime getEnd() { return end; }
+        public void setEnd(LocalTime end) { this.end = end; }
+    }
+
+    /** 一個星期(每週模式)或一個日期(指定日期模式)的設定。 */
+    public static class DayRow {
+        /** 指定日期模式才用;每週模式的星期由位置決定,這裡是 null。 */
+        @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+        private LocalDate date;
+
+        private boolean enabled;
+
+        /** 這天有幾個預約點;沒勾選的星期一律是 0(畫面上鎖定),勾選後從 1 起。 */
+        private int count;
+
+        /**
+         * 固定備好 {@link #MAX_POINTS_PER_DAY} 列讓畫面逐列顯示;真正使用的只有前 {@code count} 列,
+         * 其餘的忽略(畫面上用 JavaScript 隱藏)。
+         */
+        private List<Range> ranges = new ArrayList<>();
+
+        public LocalDate getDate() { return date; }
+        public void setDate(LocalDate date) { this.date = date; }
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public int getCount() { return count; }
+        public void setCount(int count) { this.count = count; }
+        public List<Range> getRanges() { return ranges; }
+        public void setRanges(List<Range> ranges) { this.ranges = ranges; }
+    }
+
+    private static final String[] DAY_NAMES = {"週一", "週二", "週三", "週四", "週五", "週六", "週日"};
+
+    private Long calendarId;
+    private String title;
+    private String description;
+    private int noticeHours = 12;
+    private int daysAhead = 30;
+    private int maxSlots = BookingService.PageCommand.DEFAULT_MAX_SLOTS;
+    private boolean enabled = true;
+    private ScheduleMode mode = ScheduleMode.WEEKLY;
+    private List<DayRow> days = new ArrayList<>();
+    private List<DayRow> dateDays = new ArrayList<>();
+
+    /** 新增時的預設值:週一到週五各三個預約點 09:00–10:00、10:00–11:00、11:00–12:00。 */
+    public static BookingPageForm defaults(Long calendarId) {
+        BookingPageForm form = new BookingPageForm();
+        form.calendarId = calendarId;
+        form.normalize();
+        for (int day = 0; day < 5; day++) {
+            DayRow row = form.days.get(day);
+            row.enabled = true;
+            row.count = 3;
+            for (int i = 0; i < 3; i++) {
+                row.ranges.set(i, new Range(LocalTime.of(9 + i, 0), LocalTime.of(10 + i, 0)));
+            }
+        }
+        return form;
+    }
+
+    /** {@code today} 用來略過已經過去的指定日期:它們不會再產生時段,存檔時就自然清掉。 */
+    public static BookingPageForm from(BookingPage page, LocalDate today) {
+        BookingPageForm form = new BookingPageForm();
+        form.calendarId = page.getCalendar().getId();
+        form.title = page.getTitle();
+        form.description = page.getDescription();
+        form.noticeHours = page.getNoticeHours();
+        form.daysAhead = page.getDaysAhead();
+        form.maxSlots = page.getMaxSlots();
+        form.enabled = page.isEnabled();
+        form.mode = page.getMode();
+        form.normalize();
+        // 把資料庫裡每個預約點依星期分組、依開始時間排好,填回對應星期的前幾列。
+        List<BookingWindow> sorted = page.getWindows().stream()
+                .sorted(Comparator.comparingInt(BookingWindow::dayOfWeek).thenComparing(BookingWindow::startTime))
+                .toList();
+        for (BookingWindow w : sorted) {
+            DayRow row = form.days.get(w.dayOfWeek() - 1);
+            if (row.count < MAX_POINTS_PER_DAY) {
+                row.ranges.set(row.count, new Range(w.startTime(), w.endTime()));
+                row.count++;
+                row.enabled = true;
+            }
+        }
+        // 指定日期:依日期分組(日期小的在前),每個日期一區。
+        Map<LocalDate, List<BookingDateWindow>> byDate = new LinkedHashMap<>();
+        page.getDateWindows().stream()
+                .filter(w -> !w.date().isBefore(today))
+                .sorted(Comparator.comparing(BookingDateWindow::date).thenComparing(BookingDateWindow::startTime))
+                .forEach(w -> byDate.computeIfAbsent(w.date(), d -> new ArrayList<>()).add(w));
+        for (Map.Entry<LocalDate, List<BookingDateWindow>> entry : byDate.entrySet()) {
+            DayRow row = new DayRow();
+            row.date = entry.getKey();
+            row.enabled = true;
+            padRanges(row);
+            for (BookingDateWindow w : entry.getValue()) {
+                if (row.count < MAX_POINTS_PER_DAY) {
+                    row.ranges.set(row.count++, new Range(w.startTime(), w.endTime()));
+                }
+            }
+            form.dateDays.add(row);
+        }
+        return form;
+    }
+
+    /** 未來 7 天裡每個星期(週一到週日)最近一次的日期,畫面上顯示在星期旁邊。 */
+    public static List<LocalDate> nextDates(LocalDate today) {
+        List<LocalDate> dates = new ArrayList<>();
+        for (int day = 1; day <= 7; day++) {
+            dates.add(today.with(TemporalAdjusters.nextOrSame(DayOfWeek.of(day))));
+        }
+        return dates;
+    }
+
+    /**
+     * 補齊畫面需要的結構:7 個星期、每個星期固定 {@link #MAX_POINTS_PER_DAY} 列。
+     * 表單送回來時 Spring 只會建出有送欄位的列;驗證失敗要重新顯示時,缺的列要補上才不會出錯。
+     */
+    public void normalize() {
+        while (days.size() < 7) {
+            days.add(new DayRow());
+        }
+        days.forEach(BookingPageForm::padRanges);
+        dateDays.forEach(BookingPageForm::padRanges);
+    }
+
+    private static void padRanges(DayRow row) {
+        while (row.ranges.size() < MAX_POINTS_PER_DAY) {
+            row.ranges.add(new Range());
+        }
+    }
+
+    /**
+     * @throws IllegalArgumentException 有勾選的星期數量不在範圍內,或缺開始/結束時間
+     */
+    public BookingService.PageCommand toCommand() {
+        normalize();
+        List<BookingWindow> windows = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            DayRow row = days.get(i);
+            if (!row.enabled) {
+                continue; // 沒勾選的星期忽略,不管瀏覽器送來什麼數量與時間
+            }
+            // 星期由位置決定(第 0 列是週一),不信任瀏覽器送來的星期欄位。
+            String name = dayName(i + 1);
+            if (row.count < 1 || row.count > MAX_POINTS_PER_DAY) {
+                throw new IllegalArgumentException(name + "的數量需在 1 到 " + MAX_POINTS_PER_DAY + " 之間");
+            }
+            for (int j = 0; j < row.count; j++) {
+                Range range = row.ranges.get(j);
+                if (range.start == null || range.end == null) {
+                    throw new IllegalArgumentException(name + "第 " + (j + 1) + " 個預約點請填開始與結束時間");
+                }
+                windows.add(new BookingWindow(i + 1, range.start, range.end));
+            }
+        }
+        // 指定日期:沒填日期的區塊(例如按了新增又沒填)直接略過。
+        List<BookingDateWindow> dateWindows = new ArrayList<>();
+        for (DayRow row : dateDays) {
+            if (row == null || row.date == null) {
+                continue;
+            }
+            if (row.count < 1 || row.count > MAX_POINTS_PER_DAY) {
+                throw new IllegalArgumentException(row.date + " 的數量需在 1 到 " + MAX_POINTS_PER_DAY + " 之間");
+            }
+            for (int j = 0; j < row.count; j++) {
+                Range range = row.ranges.get(j);
+                if (range.start == null || range.end == null) {
+                    throw new IllegalArgumentException(row.date + " 第 " + (j + 1) + " 個預約點請填開始與結束時間");
+                }
+                dateWindows.add(new BookingDateWindow(row.date, range.start, range.end));
+            }
+        }
+        return new BookingService.PageCommand(calendarId, title, description,
+                noticeHours, daysAhead, enabled, windows, maxSlots, mode, dateWindows);
+    }
+
+    public static String dayName(int dayOfWeek) {
+        return DAY_NAMES[dayOfWeek - 1];
+    }
+
+    public Long getCalendarId() { return calendarId; }
+    public void setCalendarId(Long calendarId) { this.calendarId = calendarId; }
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+    public int getNoticeHours() { return noticeHours; }
+    public void setNoticeHours(int noticeHours) { this.noticeHours = noticeHours; }
+    public int getDaysAhead() { return daysAhead; }
+    public void setDaysAhead(int daysAhead) { this.daysAhead = daysAhead; }
+    public int getMaxSlots() { return maxSlots; }
+    public void setMaxSlots(int maxSlots) { this.maxSlots = maxSlots; }
+    public boolean isEnabled() { return enabled; }
+    public void setEnabled(boolean enabled) { this.enabled = enabled; }
+    public ScheduleMode getMode() { return mode; }
+    public void setMode(ScheduleMode mode) { this.mode = mode; }
+    public List<DayRow> getDays() { return days; }
+    public void setDays(List<DayRow> days) { this.days = days; }
+    public List<DayRow> getDateDays() { return dateDays; }
+    public void setDateDays(List<DayRow> dateDays) { this.dateDays = dateDays; }
+}

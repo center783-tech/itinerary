@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('確認預約')}"></head>
+<body>
+<main class="card wide public">
+    <h1 th:text="${page.title}">預約</h1>
+    <p><strong th:text="${#temporals.format(slot.start, 'yyyy 年 M 月 d 日 HH:mm')}
+                       + ' – ' + ${#temporals.format(slot.end, 'HH:mm')}">時間</strong>
+        <span class="muted">(台北時間)</span></p>
+    <p class="muted" th:if="${count > 1}" th:text="'共 ' + ${count} + ' 個預約點,' + ${minutes} + ' 分鐘'"></p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+
+    <form method="post" th:action="@{/book/{slug}(slug=${page.slug})}">
+        <input type="hidden" name="start" th:value="${#temporals.format(start, 'yyyy-MM-dd''T''HH:mm')}">
+        <input type="hidden" name="count" th:value="${count}">
+        <label>姓名 <input type="text" name="name" maxlength="100" required autofocus></label>
+        <label>Email <input type="email" name="email" maxlength="255" required></label>
+        <label>備註(可留空) <textarea name="note" rows="3" maxlength="1000"></textarea></label>
+        <!-- 陷阱欄位:人看不到也不會填,機器人常會把每個欄位都填滿 -->
+        <div class="trap" aria-hidden="true">
+            <label>網站 <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+        </div>
+        <div class="actions">
+            <button type="submit">確認預約</button>
+            <a class="button ghost" th:href="@{/book/{slug}(slug=${page.slug},count=${count})}">重選時段</a>
+        </div>
+    </form>
+</main>
+</body>
+</html>

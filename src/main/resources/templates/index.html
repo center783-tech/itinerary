@@ -2,24 +2,92 @@
 <html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{layout :: head('我的行事曆')}"></head>
 <body>
-<header class="topbar">
-    <strong>Itinerary</strong>
-    <span class="who" th:text="${me.displayName}">名稱</span>
-    <form method="post" th:action="@{/logout}"><button type="submit" class="link">登出</button></form>
-</header>
+<header th:replace="~{chips :: topbar}"></header>
 <main class="layout">
     <aside>
+        <a class="button" th:if="${canCreate}" th:href="@{/events/new(date=${date})}">+ 新增活動</a>
+        <a class="notice-link" th:if="${invitationCount > 0}" th:href="@{/calendars}"
+           th:text="'你有 ' + ${invitationCount} + ' 個行事曆邀請'">邀請</a>
         <h2>我的行事曆</h2>
         <ul class="calendars">
             <li th:each="m : ${calendars}">
+                <!-- 勾選就疊加顯示在日曆上;一勾就送出,不必再按按鈕 -->
+                <form method="post" class="visibility" th:action="@{/calendars/{id}/visible(id=${m.calendar.id})}">
+                    <input type="hidden" name="view" th:value="${view}">
+                    <input type="hidden" name="date" th:value="${date}">
+                    <input type="checkbox" name="visible" value="true" th:checked="${m.visible}"
+                           th:attr="aria-label='顯示 ' + ${m.calendar.name}" onchange="this.form.submit()">
+                </form>
                 <span class="swatch" th:style="'background:' + ${m.displayColor}"></span>
-                <span class="name" th:text="${m.calendar.name}">行事曆</span>
-                <span class="role" th:text="${m.calendar.personal} ? '個人' : ${m.role}">個人</span>
+                <a class="name" th:href="@{/calendars/{id}(id=${m.calendar.id})}" th:text="${m.calendar.name}">行事曆</a>
+                <span class="role" th:text="${m.calendar.personal} ? '個人' : ${m.role.label}">個人</span>
             </li>
         </ul>
     </aside>
-    <section class="placeholder">
-        <p>月／週／日檢視會在第 2 階段加入。</p>
+
+    <section class="calendar-pane">
+        <div class="toolbar">
+            <a class="button ghost" th:href="@{/(view=${view},date=${today})}">今天</a>
+            <a class="button ghost" th:href="@{/(view=${view},date=${prevDate})}" aria-label="上一個">‹</a>
+            <a class="button ghost" th:href="@{/(view=${view},date=${nextDate})}" aria-label="下一個">›</a>
+            <h1 class="range" th:text="${title}">2026 年 12 月</h1>
+            <nav class="views">
+                <a th:classappend="${view == 'month'} ? 'active'" th:href="@{/(view='month',date=${date})}">月</a>
+                <a th:classappend="${view == 'week'} ? 'active'" th:href="@{/(view='week',date=${date})}">週</a>
+                <a th:classappend="${view == 'day'} ? 'active'" th:href="@{/(view='day',date=${date})}">日</a>
+            </nav>
+        </div>
+
+        <!-- Month -->
+        <div class="month" th:if="${view == 'month'}">
+            <div class="weekdays"><span th:each="n : ${weekdayNames}" th:text="${n}">日</span></div>
+            <div class="week" th:each="week : ${weeks}">
+                <div class="day" th:each="d : ${week}"
+                     th:classappend="${(d.inMonth ? '' : 'outside ') + (d.today ? 'today' : '')}">
+                    <a class="num" th:href="@{/(view='day',date=${d.date})}" th:text="${d.date.dayOfMonth}">1</a>
+                    <ul class="chips">
+                        <li th:each="o, st : ${d.items}" th:if="${st.index < 3}">
+                            <a th:replace="~{chips :: chip(${o})}"></a>
+                        </li>
+                        <li th:if="${#lists.size(d.items) > 3}">
+                            <a class="more" th:href="@{/(view='day',date=${d.date})}"
+                               th:text="'還有 ' + ${#lists.size(d.items) - 3} + ' 項'">更多</a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Week and day -->
+        <div class="timegrid" th:if="${view != 'month'}" th:classappend="${view == 'day'} ? 'single'">
+            <div class="grid-head">
+                <span class="gutter"></span>
+                <div class="col-head" th:each="d : ${days}" th:classappend="${d.today} ? 'today'">
+                    <a th:href="@{/(view='day',date=${d.date})}"
+                       th:text="${weekdayNames[d.date.dayOfWeek.value % 7]} + ' ' + ${d.date.dayOfMonth}">日 1</a>
+                    <ul class="chips allday">
+                        <li th:each="o : ${d.allDayItems}"><a th:replace="~{chips :: chip(${o})}"></a></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="grid-body">
+                <div class="gutter">
+                    <span class="hour" th:each="h : ${hours}" th:text="${#numbers.formatInteger(h, 2)} + ':00'">00:00</span>
+                </div>
+                <div class="col" th:each="d : ${days}" th:classappend="${d.today} ? 'today'">
+                    <a class="block" th:each="s : ${d.segments}"
+                       th:with="o=${s.occurrence}"
+                       th:href="${o.busyOnly} ? null : @{/events/{id}(id=${o.eventId})}"
+                       th:style="'--top:' + ${s.top} + ';--h:' + ${s.height} + ';--lane:' + ${s.lane}
+                                 + ';--lanes:' + ${s.lanes} + ';--color:' + ${o.color}">
+                        <span class="time"
+                              th:text="${#temporals.format(o.start, 'HH:mm')} + '–' + ${#temporals.format(o.end, 'HH:mm')}">09:00</span>
+                        <span class="title" th:text="${o.title}">標題</span>
+                        <span class="loc" th:if="${o.location}" th:text="${o.location}"></span>
+                    </a>
+                </div>
+            </div>
+        </div>
     </section>
 </main>
 </body>

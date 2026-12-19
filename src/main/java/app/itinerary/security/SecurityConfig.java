@@ -25,6 +25,8 @@ public class SecurityConfig {
         http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/login", "/register", "/css/**", "/favicon.ico", "/error").permitAll()
+                        // 公開預約頁:任何知道網址的人都能預約,不需要帳號。管理畫面在 /booking,仍需登入。
+                        .requestMatchers("/book/**", "/booked/**").permitAll()
                         .anyRequest().authenticated())
                 .formLogin(form -> form
                         .loginPage("/login")

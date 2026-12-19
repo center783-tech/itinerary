@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 每個登入後頁面共用的上方導覽列;需要 model 裡有 me -->
+<header class="topbar" th:fragment="topbar">
+    <strong><a th:href="@{/}">Itinerary</a></strong>
+    <nav class="topnav">
+        <a th:href="@{/}">日曆</a>
+        <a th:href="@{/calendars}">行事曆</a>
+        <a th:href="@{/booking}">預約頁</a>
+    </nav>
+    <span class="who" th:text="${me.displayName}">名稱</span>
+    <form method="post" th:action="@{/logout}"><button type="submit" class="link">登出</button></form>
+</header>
+
+<!-- One event chip, used by month cells and the all-day strip -->
+<a th:fragment="chip(o)" class="chip" th:href="${o.busyOnly} ? null : @{/events/{id}(id=${o.eventId})}"
+   th:style="'--color:' + ${o.color}" th:classappend="${o.allDay} ? 'allday'">
+    <span class="time" th:if="${!o.allDay}" th:text="${#temporals.format(o.start, 'HH:mm')}">09:00</span>
+    <span class="title" th:text="${o.title}">標題</span>
+    <span class="repeat" th:if="${o.recurring}" title="重複活動">↻</span>
+</a>
+</body>
+</html>

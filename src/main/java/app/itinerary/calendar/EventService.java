@@ -1,0 +1,232 @@
+package app.itinerary.calendar;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class EventService {
+
+    private static final int MAX_INTERVAL = 99;
+
+    private final EventRepository events;
+    private final CalendarMemberRepository members;
+    private final Clock clock;
+    private final ZoneId zone;
+
+    public EventService(EventRepository events, CalendarMemberRepository members, Clock clock, ZoneId zone) {
+        this.events = events;
+        this.members = members;
+        this.clock = clock;
+        this.zone = zone;
+    }
+
+    /** An event plus what the asking user may do with it. */
+    public record Access(Event event, CalendarRole role) {
+        public boolean editable() {
+            return role.canEditEvents();
+        }
+    }
+
+    /**
+     * Occurrences on the calendars the user can see, for the days firstDay..lastDay inclusive.
+     * Repeats are expanded here, not stored.
+     */
+    @Transactional(readOnly = true)
+    public List<Occurrence> occurrences(Long userId, LocalDate firstDay, LocalDate lastDay) {
+        Map<Long, CalendarMember> visible = new HashMap<>();
+        for (CalendarMember m : members.findCalendarListForUser(userId)) {
+            if (m.isVisible()) {
+                visible.put(m.getCalendar().getId(), m);
+            }
+        }
+        if (visible.isEmpty()) {
+            return List.of();
+        }
+        // 查詢範圍是「第一天 00:00 起、最後一天結束止」的半開區間 [from, to)。
+        Instant from = firstDay.atStartOfDay(zone).toInstant();
+        Instant to = lastDay.plusDays(1).atStartOfDay(zone).toInstant();
+
+        List<Occurrence> result = new ArrayList<>();
+        // 資料庫先粗篩(開始早於範圍結束、且重複或結束晚於範圍開始),重複活動再逐一展開成場次。
+        for (Event event : events.findCandidates(visible.keySet(), from, to)) {
+            CalendarMember member = visible.get(event.getCalendar().getId());
+            // 只能看忙碌時段的成員:時間照給,但標題與地點換成「忙碌」,不洩漏內容。
+            boolean busyOnly = member.getRole() == CalendarRole.FREE_BUSY;
+            for (EventExpander.Span span : EventExpander.expand(event, from, to)) {
+                ZonedDateTime start = span.start().withZoneSameInstant(zone);
+                ZonedDateTime end = span.end().withZoneSameInstant(zone);
+                Occurrence occurrence = new Occurrence(
+                        event.getId(),
+                        event.getCalendar().getId(),
+                        event.getCalendar().getName(),
+                        busyOnly ? "忙碌" : event.getTitle(),
+                        busyOnly ? null : event.getLocation(),
+                        member.getDisplayColor(),
+                        event.isAllDay(),
+                        start,
+                        end,
+                        event.isRecurring(),
+                        member.getRole().canEditEvents(),
+                        busyOnly);
+                if (occurrence.touchesDays(firstDay, lastDay)) {
+                    result.add(occurrence);
+                }
+            }
+        }
+        // 排序:全天活動在最前面(Boolean 的 false < true,所以要反過來),
+        // 其餘依開始時間,同一時間再依標題,讓畫面順序固定。
+        result.sort(Comparator.comparing(Occurrence::allDay).reversed()
+                .thenComparing(o -> o.start().toInstant())
+                .thenComparing(Occurrence::title));
+        return result;
+    }
+
+    /** Calendars the user may add events to. */
+    @Transactional(readOnly = true)
+    public List<CalendarMember> editableCalendars(Long userId) {
+        return members.findCalendarListForUser(userId).stream()
+                .filter(m -> m.getRole().canEditEvents())
+                .toList();
+    }
+
+    /**
+     * Loads an event the user may open. Calendars they are not on look like they do not exist;
+     * free/busy members get no details.
+     */
+    @Transactional(readOnly = true)
+    public Access find(Long eventId, Long userId) {
+        Event event = events.findById(eventId).orElseThrow(EventService::notFound);
+        CalendarMember member = members.findByCalendarIdAndUserId(event.getCalendar().getId(), userId)
+                .orElseThrow(EventService::notFound);
+        if (member.getRole() == CalendarRole.FREE_BUSY) {
+            throw new AccessDeniedException("只能看到忙碌時段");
+        }
+        event.getCalendar().getName(); // load the lazy calendar while the session is open
+        return new Access(event, member.getRole());
+    }
+
+    /** @throws IllegalArgumentException when the form values do not make a valid event */
+    @Transactional
+    public Event create(Long userId, EventCommand command) {
+        CalendarMember member = editableMember(command.calendarId(), userId);
+        Event event = new Event(member.getCalendar(), member.getUser());
+        apply(event, command);
+        rejectIfInPast(event);
+        return events.save(event);
+    }
+
+    @Transactional
+    public Event update(Long eventId, Long userId, EventCommand command) {
+        Event event = events.findById(eventId).orElseThrow(EventService::notFound);
+        editableMember(event.getCalendar().getId(), userId);
+        if (!event.getCalendar().getId().equals(command.calendarId())) {
+            event.setCalendar(editableMember(command.calendarId(), userId).getCalendar());
+        }
+        apply(event, command);
+        return event;
+    }
+
+    @Transactional
+    public void delete(Long eventId, Long userId) {
+        Event event = events.findById(eventId).orElseThrow(EventService::notFound);
+        editableMember(event.getCalendar().getId(), userId);
+        events.delete(event);
+    }
+
+    private CalendarMember editableMember(Long calendarId, Long userId) {
+        CalendarMember member = members.findByCalendarIdAndUserId(calendarId, userId)
+                .orElseThrow(EventService::notFound);
+        if (!member.getRole().canEditEvents()) {
+            throw new AccessDeniedException("沒有編輯這個行事曆的權限");
+        }
+        return member;
+    }
+
+    private void apply(Event event, EventCommand c) {
+        String title = c.title() == null ? "" : c.title().trim();
+        if (title.isEmpty()) {
+            throw new IllegalArgumentException("請輸入標題");
+        }
+        if (c.startDate() == null || c.endDate() == null) {
+            throw new IllegalArgumentException("請選擇開始與結束日期");
+        }
+
+        // 表單上的日期時間是台北當地時間,存進資料庫前換成絕對時間點(Instant)。
+        // 全天活動:從第一天當地 00:00 到「最後一天的隔天」00:00,結束是不包含的(半開區間),
+        // 所以表單填的結束日期要 +1 天。
+        Instant start;
+        Instant end;
+        if (c.allDay()) {
+            if (c.endDate().isBefore(c.startDate())) {
+                throw new IllegalArgumentException("結束日期不能早於開始日期");
+            }
+            start = c.startDate().atStartOfDay(zone).toInstant();
+            end = c.endDate().plusDays(1).atStartOfDay(zone).toInstant();
+        } else {
+            if (c.startTime() == null || c.endTime() == null) {
+                throw new IllegalArgumentException("請輸入開始與結束時間");
+            }
+            start = ZonedDateTime.of(c.startDate(), c.startTime(), zone).toInstant();
+            end = ZonedDateTime.of(c.endDate(), c.endTime(), zone).toInstant();
+            if (!end.isAfter(start)) {
+                throw new IllegalArgumentException("結束時間必須晚於開始時間");
+            }
+        }
+
+        RecurrenceFreq freq = c.freq() == null ? RecurrenceFreq.NONE : c.freq();
+        if (freq != RecurrenceFreq.NONE && (c.interval() < 1 || c.interval() > MAX_INTERVAL)) {
+            throw new IllegalArgumentException("重複間隔需在 1 到 " + MAX_INTERVAL + " 之間");
+        }
+        LocalDate until = freq == RecurrenceFreq.NONE ? null : c.until();
+        if (until != null && until.isBefore(c.startDate())) {
+            throw new IllegalArgumentException("重複結束日不能早於開始日期");
+        }
+
+        event.setTitle(title);
+        event.setDescription(blankToNull(c.description()));
+        event.setLocation(blankToNull(c.location()));
+        event.setAllDay(c.allDay());
+        event.setStartAt(start);
+        event.setEndAt(end);
+        event.setTimeZone(zone.getId());
+        event.setRecurrenceFreq(freq);
+        event.setRecurrenceInterval(freq == RecurrenceFreq.NONE ? 1 : c.interval());
+        event.setRecurrenceUntil(until);
+    }
+
+    /** New events may not start in the past; an all-day event may start today. Editing is not restricted. */
+    private void rejectIfInPast(Event event) {
+        boolean past;
+        if (event.isAllDay()) {
+            LocalDate today = LocalDate.now(clock.withZone(zone));
+            past = event.getStartAt().atZone(zone).toLocalDate().isBefore(today);
+        } else {
+            past = event.getStartAt().isBefore(clock.instant().truncatedTo(ChronoUnit.MINUTES));
+        }
+        if (past) {
+            throw new IllegalArgumentException("不能在過去的時間新增活動");
+        }
+    }
+
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text.trim();
+    }
+
+    private static ResponseStatusException notFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+}

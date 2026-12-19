@@ -1,0 +1,133 @@
+package app.itinerary.web;
+
+import app.itinerary.booking.Booking;
+import app.itinerary.booking.BookingPage;
+import app.itinerary.booking.BookingService;
+import app.itinerary.booking.ScheduleMode;
+import app.itinerary.calendar.CalendarMember;
+import app.itinerary.calendar.EventService;
+import app.itinerary.security.ItineraryPrincipal;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+/** 預約頁主人的管理畫面(需要登入)。對外的預約畫面在 {@link PublicBookingController}。 */
+@Controller
+public class BookingAdminController {
+
+    private final BookingService bookings;
+    private final EventService events;
+    private final Clock clock;
+    private final ZoneId zone;
+
+    public BookingAdminController(BookingService bookings, EventService events, Clock clock, ZoneId zone) {
+        this.bookings = bookings;
+        this.events = events;
+        this.clock = clock;
+        this.zone = zone;
+    }
+
+    @GetMapping("/booking")
+    String list(@AuthenticationPrincipal ItineraryPrincipal principal, Model model) {
+        model.addAttribute("me", principal);
+        model.addAttribute("pages", bookings.pagesOf(principal.getUserId()));
+        model.addAttribute("baseUrl", baseUrl());
+        model.addAttribute("canCreate", !events.editableCalendars(principal.getUserId()).isEmpty());
+        return "booking-list";
+    }
+
+    @GetMapping("/booking/new")
+    String newForm(@AuthenticationPrincipal ItineraryPrincipal principal, Model model) {
+        List<CalendarMember> calendars = events.editableCalendars(principal.getUserId());
+        if (calendars.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return form(model, principal, BookingPageForm.defaults(calendars.getFirst().getCalendar().getId()), null, List.of());
+    }
+
+    @PostMapping("/booking")
+    String create(@AuthenticationPrincipal ItineraryPrincipal principal,
+                  @ModelAttribute("form") BookingPageForm form, BindingResult result, Model model) {
+        if (!result.hasErrors()) {
+            try {
+                BookingPage page = bookings.createPage(principal.getUserId(), form.toCommand());
+                return "redirect:/booking/" + page.getId();
+            } catch (IllegalArgumentException e) {
+                result.reject("invalid", e.getMessage());
+            }
+        } else {
+            result.reject("invalid", "有欄位格式不正確,請檢查時間與數字");
+        }
+        return form(model, principal, form, null, List.of());
+    }
+
+    @GetMapping("/booking/{id}")
+    String edit(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id, Model model) {
+        BookingPage page = bookings.getOwned(id, principal.getUserId());
+        return form(model, principal, BookingPageForm.from(page, LocalDate.now(clock.withZone(zone))), page,
+                bookings.upcomingBookings(id, principal.getUserId()));
+    }
+
+    @PostMapping("/booking/{id}")
+    String update(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id,
+                  @ModelAttribute("form") BookingPageForm form, BindingResult result, Model model) {
+        if (!result.hasErrors()) {
+            try {
+                bookings.updatePage(id, principal.getUserId(), form.toCommand());
+                return "redirect:/booking/" + id + "?saved";
+            } catch (IllegalArgumentException e) {
+                result.reject("invalid", e.getMessage());
+            }
+        } else {
+            result.reject("invalid", "有欄位格式不正確,請檢查時間與數字");
+        }
+        return form(model, principal, form, bookings.getOwned(id, principal.getUserId()),
+                bookings.upcomingBookings(id, principal.getUserId()));
+    }
+
+    @PostMapping("/booking/{id}/delete")
+    String delete(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id) {
+        bookings.deletePage(id, principal.getUserId());
+        return "redirect:/booking";
+    }
+
+    @PostMapping("/booking/{id}/bookings/{bookingId}/cancel")
+    String cancel(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id,
+                  @PathVariable Long bookingId) {
+        bookings.cancelByOwner(bookingId, principal.getUserId());
+        return "redirect:/booking/" + id;
+    }
+
+    private String form(Model model, ItineraryPrincipal principal, BookingPageForm form, BookingPage page,
+                        List<Booking> upcoming) {
+        form.normalize(); // 驗證失敗重新顯示時,補齊畫面需要的列
+        model.addAttribute("me", principal);
+        model.addAttribute("form", form);
+        model.addAttribute("page", page);
+        model.addAttribute("upcoming", upcoming);
+        model.addAttribute("calendars", events.editableCalendars(principal.getUserId()));
+        model.addAttribute("baseUrl", baseUrl());
+        // 每週模式的每個星期旁邊顯示「下次是幾月幾號」。
+        model.addAttribute("nextDates", BookingPageForm.nextDates(LocalDate.now(clock.withZone(zone))));
+        model.addAttribute("today", LocalDate.now(clock.withZone(zone)));
+        model.addAttribute("modes", ScheduleMode.values());
+        return "booking-form";
+    }
+
+    /** 網站的對外網址(含 http/https 與網域),用來顯示可以分享的預約連結。 */
+    private static String baseUrl() {
+        return ServletUriComponentsBuilder.fromCurrentContextPath().build().toUriString();
+    }
+}

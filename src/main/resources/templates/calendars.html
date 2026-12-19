@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('管理行事曆')}"></head>
+<body>
+<header th:replace="~{chips :: topbar}"></header>
+<main class="page">
+    <h1>管理行事曆</h1>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+
+    <section th:if="${!invitations.isEmpty()}">
+        <h2>收到的邀請</h2>
+        <ul class="rows">
+            <li th:each="i : ${invitations}">
+                <span>
+                    <strong th:text="${i.calendar.name}">行事曆</strong>
+                    <span class="muted" th:text="'· ' + ${i.invitedBy.displayName} + ' 邀請你,權限:' + ${i.role.label}"></span>
+                </span>
+                <span class="row-actions">
+                    <form method="post" th:action="@{/invitations/{id}/accept(id=${i.id})}"><button type="submit">接受</button></form>
+                    <form method="post" th:action="@{/invitations/{id}/decline(id=${i.id})}"><button type="submit" class="link">拒絕</button></form>
+                </span>
+            </li>
+        </ul>
+    </section>
+
+    <section>
+        <h2>我的行事曆</h2>
+        <ul class="rows">
+            <li th:each="m : ${calendars}">
+                <span>
+                    <span class="swatch" th:style="'background:' + ${m.displayColor}"></span>
+                    <a th:href="@{/calendars/{id}(id=${m.calendar.id})}" th:text="${m.calendar.name}">行事曆</a>
+                    <span class="muted" th:text="${m.calendar.personal} ? '· 個人' : ('· ' + ${m.role.label})"></span>
+                </span>
+            </li>
+        </ul>
+    </section>
+
+    <section>
+        <h2>建立共用行事曆</h2>
+        <form method="post" th:action="@{/calendars}" class="inline-form">
+            <label>名稱 <input type="text" name="name" maxlength="100" required></label>
+            <label>顏色 <input type="color" name="color" value="#4f7cff"></label>
+            <button type="submit">建立</button>
+        </form>
+    </section>
+</main>
+</body>
+</html>
