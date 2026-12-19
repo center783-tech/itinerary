@@ -107,6 +107,63 @@
         </div>
     </section>
 </main>
+<!-- 點「預約的活動」不換頁,在這個視窗顯示預約資訊,下面可以取消預約 -->
+<dialog id="booking-dialog" class="edit-dialog">
+    <div id="booking-dialog-body" aria-live="polite">載入中…</div>
+    <div class="actions close-row">
+        <button type="button" class="ghost" onclick="this.closest('dialog').close()">關閉</button>
+    </div>
+</dialog>
+<script>
+    (function () {
+        var dialog = document.getElementById('booking-dialog');
+        var body = document.getElementById('booking-dialog-body');
+        // 預約的活動連到 /booked/{代號}。一般點擊改開視窗;按住 Ctrl/Shift/中鍵時保留原本開新頁的行為。
+        document.addEventListener('click', function (event) {
+            var link = event.target.closest('a[href^="/booked/"]');
+            if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
+                return;
+            }
+            event.preventDefault();
+            body.textContent = '載入中…';
+            dialog.showModal();
+            fetch(link.getAttribute('href') + '/panel', { credentials: 'same-origin' })
+                .then(function (res) {
+                    if (!res.ok) {
+                        throw new Error(res.status);
+                    }
+                    return res.text();
+                })
+                .then(function (html) {
+                    body.innerHTML = html;
+                })
+                .catch(function () {
+                    body.textContent = '讀取失敗,請關閉後再試一次。';
+                });
+        });
+        // 取消預約:確認後在背景送出,成功就重新整理日曆(這筆預約的兩個項目都會消失)。
+        body.addEventListener('submit', function (event) {
+            var form = event.target.closest('form.panel-cancel');
+            if (!form) {
+                return;
+            }
+            event.preventDefault();
+            if (!window.confirm('確定取消這筆預約?行事曆上的活動也會一起刪除。')) {
+                return;
+            }
+            fetch(form.getAttribute('action'), { method: 'POST', body: new URLSearchParams(new FormData(form)), credentials: 'same-origin' })
+                .then(function (res) {
+                    if (!res.ok) {
+                        throw new Error(res.status);
+                    }
+                    window.location.reload();
+                })
+                .catch(function () {
+                    body.insertAdjacentText('beforeend', '取消失敗,請重新整理後再試一次。');
+                });
+        });
+    })();
+</script>
 <script>
     // 週/日檢視的時間格很高(24 小時),一進來停在凌晨會看不到活動。
     // 有活動就捲到最早的那個活動前面一點;沒有活動就捲到早上 7 點。

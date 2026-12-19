@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 日曆上點「預約的活動」時彈出視窗的內容;只有片段,由 index.html 的 JS 取回後放進 dialog -->
+<div th:fragment="panel" class="booking-panel">
+    <h3 th:text="${page.title}">預約頁</h3>
+    <p th:text="${#temporals.format(start, 'M 月 d 日 HH:mm')} + ' – ' + ${#temporals.format(end, 'HH:mm')}">時間</p>
+    <p class="muted" th:text="${booking.bookerName}">預約者</p>
+    <form method="post" class="panel-cancel" th:action="@{/booked/{token}/cancel(token=${booking.cancelToken})}">
+        <button type="submit" class="button-danger">取消預約</button>
+    </form>
+</div>
+</body>
+</html>

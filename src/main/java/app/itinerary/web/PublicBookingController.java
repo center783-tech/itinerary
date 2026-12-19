@@ -130,6 +130,17 @@ public class PublicBookingController {
         return "booked";
     }
 
+    /** 日曆上點「預約的活動」時彈出視窗用的內容(只有 HTML 片段)。權限與預約完成頁相同。 */
+    @GetMapping("/booked/{token}/panel")
+    String panel(@PathVariable String token, @AuthenticationPrincipal ItineraryPrincipal me, Model model) {
+        Booking booking = visibleBooking(token, me);
+        model.addAttribute("booking", booking);
+        model.addAttribute("page", booking.getPage());
+        model.addAttribute("start", ZonedDateTime.ofInstant(booking.getStartAt(), zone));
+        model.addAttribute("end", ZonedDateTime.ofInstant(booking.getEndAt(), zone));
+        return "booked-panel :: panel";
+    }
+
     @PostMapping("/booked/{token}/cancel")
     String cancel(@PathVariable String token, @AuthenticationPrincipal ItineraryPrincipal me,
                   Model model, RedirectAttributes redirect) {

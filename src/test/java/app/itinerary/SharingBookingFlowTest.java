@@ -271,6 +271,16 @@ class SharingBookingFlowTest {
         mvc.perform(post("/events/" + eventId + "/delete").session(owner).with(csrf()))
                 .andExpect(status().isForbidden());
 
+        // 點「預約的活動」彈出的視窗內容(簡約):預約頁名稱、時間、預約者 + 取消預約;只有預約者與預約頁管理者讀得到,
+        // 而且只是片段(沒有整頁版面)。
+        String panel = body(mvc, get(bookedUrl + "/panel").session(guest));
+        org.assertj.core.api.Assertions.assertThat(panel).contains("我的預約測試頁").contains("預約的人")
+                .contains("取消預約").contains(bookedUrl + "/cancel").doesNotContain("<html");
+        mvc.perform(get(bookedUrl + "/panel").session(owner)).andExpect(status().isOk());
+        MockHttpSession outsider = signUpAndLogin("flow.mine.outsider@example.com", "外人");
+        mvc.perform(get(bookedUrl + "/panel").session(outsider)).andExpect(status().isNotFound());
+        mvc.perform(get(bookedUrl + "/panel")).andExpect(redirectedUrl("/login"));
+
         // 預約取消後,兩個項目都消失。
         mvc.perform(post(bookedUrl + "/cancel").session(guest).with(csrf())).andExpect(status().isOk());
         mvc.perform(get("/").session(guest).param("view", "day").param("date", TOMORROW.toString()))

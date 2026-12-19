@@ -169,6 +169,12 @@ aside > .button { display: block; text-align: center; margin-bottom: 16px; }
 .edit-dialog::backdrop { background: #0006; }
 .admin-users .row-actions .edit-dialog form { display: block; }
 .edit-dialog button.ghost { background: none; color: inherit; border: 1px solid #8886; }
+#booking-dialog { width: min(300px, calc(100vw - 32px)); padding: 16px; }
+#booking-dialog .actions { margin-top: 8px; }
+.booking-panel h3 { font-size: 16px; }
+.booking-panel p { margin: 4px 0; font-size: 14px; }
+.booking-panel button.button-danger { min-height: 36px; padding: 6px 14px; font-size: 14px; }
+.edit-dialog .booking-panel form { margin-top: 14px; }
 .edit-dialog h3 { margin: 0 0 4px; }
 .edit-dialog label { display: grid; gap: 6px; margin: 12px 0; }
 .edit-dialog form + form { border-top: 1px solid #8884; margin-top: 12px; padding-top: 4px; }
