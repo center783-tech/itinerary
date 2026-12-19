@@ -40,7 +40,7 @@ cp .env.example .env
 docker compose -f docker-compose.yml -f compose.prod.yml up -d --build
 ```
 
-第一次會建置映像並下載,需要幾分鐘。完成後用瀏覽器開 `https://你的網域`,註冊第一個帳號即可。
+第一次會建置映像並下載,需要幾分鐘。完成後照下面「新增帳號」建立第一個帳號,再用瀏覽器開 `https://你的網域` 登入。
 憑證由 Caddy 自動申請與更新,你不用管。
 
 查看狀態與紀錄:
@@ -52,6 +52,45 @@ docker compose -f docker-compose.yml -f compose.prod.yml logs -f app
 
 > 之後的指令都要帶 `-f docker-compose.yml -f compose.prod.yml`。可以設別名,
 > 或在 `.env` 加一行 `COMPOSE_FILE=docker-compose.yml:compose.prod.yml`(Windows 用分號 `;`),之後就能直接打 `docker compose ...`。
+
+## 新增帳號
+
+網站沒有註冊功能,帳號一律由管理者在資料庫新增。
+
+**1. 產生密碼雜湊。** 資料庫只存雜湊,不存密碼本身。用 Docker 產生(把「朋友的密碼」換掉,至少 8 個字元):
+
+```bash
+docker run --rm httpd:2.4-alpine sh -c "htpasswd -nbBC 10 x '朋友的密碼' | cut -d: -f2"
+```
+
+會印出一串 `$2y$10$` 開頭的文字,整串複製起來。
+
+**2. 新增帳號。** 打開 `deploy/create-user.sql`,換掉 Email、上一步的雜湊、顯示名稱,然後執行:
+
+```bash
+docker compose exec -T db sh -c 'mysql -uitinerary -p"$MYSQL_PASSWORD" itinerary' < deploy/create-user.sql
+```
+
+或進資料庫手動輸入:
+
+```bash
+docker compose exec db sh -c 'mysql -uitinerary -p"$MYSQL_PASSWORD" itinerary'
+```
+
+```sql
+INSERT INTO app_user (email, password_hash, display_name, email_verified, created_at)
+VALUES ('friend@example.com', '$2y$10$...', '朋友的名字', TRUE, UTC_TIMESTAMP(6));
+```
+
+對方第一次登入時會自動建立個人行事曆。
+
+**只用 Google 登入的人**:`password_hash` 填 `NULL`(不加引號),Email 填對方的 Google 帳號 Email。對方第一次按「使用 Google 帳號登入」時會自動綁定。沒有事先建立帳號的 Google 帳號一律無法登入。
+
+**重設密碼**:照第 1 步產生新雜湊,再執行
+
+```sql
+UPDATE app_user SET password_hash = '$2y$10$...' WHERE email = 'friend@example.com';
+```
 
 ## 開啟 Google 登入(選用)
 

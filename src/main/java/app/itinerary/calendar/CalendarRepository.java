@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface CalendarRepository extends JpaRepository<Calendar, Long> {
 
+    boolean existsByOwnerIdAndPersonalTrue(Long ownerId);
+
     /**
      * 直接用 SQL 刪除行事曆,成員、活動、邀請、預約頁交給資料庫的 ON DELETE CASCADE 清掉。
      * 不用 {@code delete(entity)} 的原因:同一個交易裡已經載入的成員物件還指著這個行事曆,

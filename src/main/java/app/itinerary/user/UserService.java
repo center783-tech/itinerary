@@ -22,7 +22,10 @@ public class UserService {
         this.passwordEncoder = passwordEncoder;
     }
 
-    /** Creates an email/password account together with its personal calendar. */
+    /**
+     * 建立 Email + 密碼帳號與它的個人行事曆。網站上沒有註冊頁,正式環境由管理者用 SQL 新增帳號;
+     * 這個方法給測試與日後的管理工具使用。
+     */
     @Transactional
     public AppUser register(String email, String rawPassword, String displayName) {
         String normalized = normalizeEmail(email);
@@ -37,34 +40,32 @@ public class UserService {
     }
 
     /**
-     * Finds the account for a Google sign-in. Links it to an existing account with the
-     * same verified email, or creates a new account with its personal calendar.
+     * 找出 Google 登入對應的帳號。只認管理者已建立的帳號:先用 Google 帳號代號找,
+     * 找不到再用「Google 已驗證的 Email」找並綁定;都找不到就拒絕,不會自動開新帳號。
+     *
+     * @throws AccountNotProvisionedException 沒有對應的帳號,或 Google 的 Email 未驗證
      */
     @Transactional
-    public AppUser findOrCreateFromGoogle(String subject, String email, String name, boolean emailVerified) {
+    public AppUser findForGoogle(String subject, String email, boolean emailVerified) {
         var bySubject = users.findByGoogleSubject(subject);
         if (bySubject.isPresent()) {
             return bySubject.get();
         }
-        String normalized = normalizeEmail(email);
-        if (emailVerified) {
-            var byEmail = users.findByEmailIgnoreCase(normalized);
-            if (byEmail.isPresent()) {
-                AppUser existing = byEmail.get();
-                existing.setGoogleSubject(subject);
-                existing.setEmailVerified(true);
-                return existing;
-            }
-        } else if (users.existsByEmailIgnoreCase(normalized)) {
-            // Never attach an unverified Google email to someone else's account.
-            throw new EmailAlreadyUsedException(normalized);
+        if (!emailVerified) {
+            // 未驗證的 Email 可能不是本人的,不能拿來綁定別人的帳號。
+            throw new AccountNotProvisionedException(email);
         }
-        AppUser user = new AppUser(normalized, name == null || name.isBlank() ? normalized : name);
-        user.setGoogleSubject(subject);
-        user.setEmailVerified(emailVerified);
-        users.save(user);
-        calendars.createPersonalCalendar(user);
-        return user;
+        AppUser existing = users.findByEmailIgnoreCase(normalizeEmail(email))
+                .orElseThrow(() -> new AccountNotProvisionedException(email));
+        existing.setGoogleSubject(subject);
+        existing.setEmailVerified(true);
+        return existing;
+    }
+
+    /** 登入成功時呼叫:管理者用 SQL 新增的帳號還沒有個人行事曆,第一次登入時補建。 */
+    @Transactional
+    public void ensurePersonalCalendar(Long userId) {
+        users.findById(userId).ifPresent(calendars::ensurePersonalCalendar);
     }
 
     /** ICS 訂閱連結的代號;第一次用到時才產生。 */

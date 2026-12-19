@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import app.itinerary.calendar.CalendarMember;
 import app.itinerary.calendar.CalendarRole;
 import app.itinerary.calendar.CalendarService;
+import app.itinerary.user.AccountNotProvisionedException;
 import app.itinerary.user.AppUser;
+import app.itinerary.user.AppUserRepository;
 import app.itinerary.user.EmailAlreadyUsedException;
 import app.itinerary.user.UserService;
 import java.util.List;
@@ -23,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 class UserServiceTest {
 
     @Autowired UserService userService;
+    @Autowired AppUserRepository users;
     @Autowired CalendarService calendarService;
     @Autowired PasswordEncoder passwordEncoder;
 
@@ -52,9 +55,11 @@ class UserServiceTest {
     void googleSignInLinksExistingAccountWithSameVerifiedEmail() {
         AppUser existing = userService.register("cat@example.com", "secret-pass", "Cat");
 
-        AppUser viaGoogle = userService.findOrCreateFromGoogle("google-123", "cat@example.com", "Cat G", true);
+        AppUser viaGoogle = userService.findForGoogle("google-123", "Cat@Example.com", true);
+        AppUser again = userService.findForGoogle("google-123", "cat@example.com", true);
 
         assertThat(viaGoogle.getId()).isEqualTo(existing.getId());
+        assertThat(again.getId()).isEqualTo(existing.getId());
         assertThat(viaGoogle.getGoogleSubject()).isEqualTo("google-123");
         assertThat(calendarService.calendarList(existing.getId())).hasSize(1);
     }
@@ -63,17 +68,23 @@ class UserServiceTest {
     void googleSignInDoesNotLinkUnverifiedEmail() {
         userService.register("dan@example.com", "secret-pass", "Dan");
 
-        assertThatThrownBy(() -> userService.findOrCreateFromGoogle("google-456", "dan@example.com", "Dan", false))
-                .isInstanceOf(EmailAlreadyUsedException.class);
+        assertThatThrownBy(() -> userService.findForGoogle("google-456", "dan@example.com", false))
+                .isInstanceOf(AccountNotProvisionedException.class);
     }
 
     @Test
-    void firstGoogleSignInCreatesAccountAndPersonalCalendar() {
-        AppUser user = userService.findOrCreateFromGoogle("google-789", "eve@example.com", "Eve", true);
-        AppUser again = userService.findOrCreateFromGoogle("google-789", "eve@example.com", "Eve", true);
+    void googleSignInWithoutAccountIsRejected() {
+        assertThatThrownBy(() -> userService.findForGoogle("google-789", "stranger@example.com", true))
+                .isInstanceOf(AccountNotProvisionedException.class);
+        assertThat(users.findByEmailIgnoreCase("stranger@example.com")).isEmpty();
+    }
 
-        assertThat(again.getId()).isEqualTo(user.getId());
-        assertThat(user.getPasswordHash()).isNull();
+    @Test
+    void ensurePersonalCalendarCreatesOnlyOnce() {
+        AppUser user = userService.register("fay@example.com", "secret-pass", "Fay");
+
+        userService.ensurePersonalCalendar(user.getId());
+
         assertThat(calendarService.calendarList(user.getId())).hasSize(1);
     }
 }

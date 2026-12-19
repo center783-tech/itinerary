@@ -1,7 +1,7 @@
 package app.itinerary.security;
 
 import app.itinerary.user.AppUser;
-import app.itinerary.user.EmailAlreadyUsedException;
+import app.itinerary.user.AccountNotProvisionedException;
 import app.itinerary.user.UserService;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
@@ -10,7 +10,7 @@ import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
-/** Maps a Google sign-in to a local account, creating one on first use. */
+/** 把 Google 登入對應到管理者已建立的帳號;沒有帳號就拒絕登入。 */
 public class GoogleOidcUserService implements OAuth2UserService<OidcUserRequest, OidcUser> {
 
     private final OAuth2UserService<OidcUserRequest, OidcUser> delegate;
@@ -32,14 +32,13 @@ public class GoogleOidcUserService implements OAuth2UserService<OidcUserRequest,
             throw new OAuth2AuthenticationException(new OAuth2Error("missing_email", "Google did not share an email", null));
         }
         try {
-            AppUser user = userService.findOrCreateFromGoogle(
+            AppUser user = userService.findForGoogle(
                     google.getSubject(),
                     google.getEmail(),
-                    google.getFullName(),
                     Boolean.TRUE.equals(google.getEmailVerified()));
             return ItineraryPrincipal.forGoogle(user, google);
-        } catch (EmailAlreadyUsedException e) {
-            throw new OAuth2AuthenticationException(new OAuth2Error("email_in_use", e.getMessage(), null));
+        } catch (AccountNotProvisionedException e) {
+            throw new OAuth2AuthenticationException(new OAuth2Error("account_not_found", e.getMessage(), null));
         }
     }
 }

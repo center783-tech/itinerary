@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import app.itinerary.user.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,10 +34,10 @@ class SharingBookingFlowTest {
     private static final LocalDate TOMORROW = LocalDate.now(ZoneId.of("Asia/Taipei")).plusDays(1);
 
     @Autowired MockMvc mvc;
+    @Autowired UserService accountService;
 
     private MockHttpSession signUpAndLogin(String email, String name) throws Exception {
-        mvc.perform(post("/register").with(csrf())
-                .param("displayName", name).param("email", email).param("password", "correct-horse"));
+        TestAccounts.create(accountService, email, name);
         MvcResult login = mvc.perform(post("/login").with(csrf())
                 .param("email", email).param("password", "correct-horse")).andReturn();
         return (MockHttpSession) login.getRequest().getSession(false);

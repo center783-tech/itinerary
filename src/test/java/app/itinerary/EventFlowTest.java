@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import app.itinerary.user.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,10 +29,10 @@ class EventFlowTest {
     private static final String FAR_DAY = LocalDate.now(ZoneId.of("Asia/Taipei")).plusDays(100).toString();
 
     @Autowired MockMvc mvc;
+    @Autowired UserService accountService;
 
     private MockHttpSession signUpAndLogin(String email) throws Exception {
-        mvc.perform(post("/register").with(csrf())
-                .param("displayName", "測試者").param("email", email).param("password", "correct-horse"));
+        TestAccounts.create(accountService, email, "測試者");
         MvcResult login = mvc.perform(post("/login").with(csrf())
                 .param("email", email).param("password", "correct-horse")).andReturn();
         return (MockHttpSession) login.getRequest().getSession(false);

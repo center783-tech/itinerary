@@ -48,6 +48,14 @@ public class CalendarService {
         return calendar;
     }
 
+    /** 沒有個人行事曆就建一個(管理者用 SQL 新增的帳號第一次登入時)。 */
+    @Transactional
+    public void ensurePersonalCalendar(AppUser user) {
+        if (!calendars.existsByOwnerIdAndPersonalTrue(user.getId())) {
+            createPersonalCalendar(user);
+        }
+    }
+
     /** The calendars a user can see, personal first; like Google's CalendarList. */
     @Transactional(readOnly = true)
     public List<CalendarMember> calendarList(Long userId) {
