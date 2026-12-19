@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -234,6 +235,55 @@ class SharingBookingFlowTest {
         mvc.perform(get("/book/" + slug).session(other)).andExpect(status().isNotFound());
 
         mvc.perform(post(pageUrl + "/delete").session(owner).with(csrf())).andExpect(redirectedUrl("/booking"));
+        mvc.perform(get(pageUrl).session(owner)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void creatorAddsCoEditorWhoCanEditButNotManageEditors() throws Exception {
+        MockHttpSession owner = signUpAndLogin("flow.roles.owner@example.com", "建立者甲");
+        MockHttpSession editor = signUpAndLogin("flow.roles.editor@example.com", "編輯者乙");
+        MockHttpSession regular = signUpAndLogin("flow.roles.user@example.com", "一般丙");
+        String calendarId = find(body(mvc, get("/booking/new").session(owner)), "<option value=\"(\\d+)\"");
+        String pageUrl = mvc.perform(createPage(owner, calendarId, "共用的預約頁"))
+                .andReturn().getResponse().getRedirectedUrl();
+        String slug = find(body(mvc, get(pageUrl).session(owner)), "/book/([a-z0-9]{10})");
+
+        mvc.perform(get(pageUrl).session(editor)).andExpect(status().isNotFound());
+
+        mvc.perform(post(pageUrl + "/editors").session(owner).with(csrf()).param("email", "nobody.roles@example.com"))
+                .andExpect(redirectedUrl(pageUrl + "#editors"))
+                .andExpect(flash().attribute("editorError", containsString("找不到")));
+        mvc.perform(post(pageUrl + "/editors").session(owner).with(csrf()).param("email", "flow.roles.editor@example.com"))
+                .andExpect(redirectedUrl(pageUrl + "#editors"));
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get(pageUrl).session(owner)))
+                .contains("編輯者乙").contains("/editors/").contains("加入");
+
+        // 共用編輯者:清單看得到、標示建立者;設定頁沒有「加入」與行事曆選單。
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/booking").session(editor)))
+                .contains("共用的預約頁").contains("建立者 建立者甲");
+        String editorView = body(mvc, get(pageUrl).session(editor));
+        org.assertj.core.api.Assertions.assertThat(editorView)
+                .contains("你是這個預約頁的共用編輯者").contains("只有建立者可以更換")
+                .doesNotContain("用 Email 加入共用編輯者").doesNotContain("<select id=\"calendarId\"");
+        org.assertj.core.api.Assertions.assertThat(editorView).doesNotContain("/remove\"").contains("/editors/leave");
+
+        MockHttpServletRequestBuilder rename = post(pageUrl).session(editor).with(csrf())
+                .param("calendarId", calendarId).param("title", "編輯者改了標題")
+                .param("noticeHours", "0").param("daysAhead", "30").param("mode", "WEEKLY").param("enabled", "true");
+        everyDayThreePoints(rename);
+        mvc.perform(rename).andExpect(redirectedUrl(pageUrl + "?saved"));
+        mvc.perform(post(pageUrl + "/editors").session(editor).with(csrf()).param("email", "flow.roles.user@example.com"))
+                .andExpect(status().isNotFound());
+
+        // 一般使用者只能預約;編輯者看得到這筆預約。
+        mvc.perform(get(pageUrl).session(regular)).andExpect(status().isNotFound());
+        String bookedUrl = mvc.perform(post("/book/" + slug).session(regular).with(csrf()).param("start", TOMORROW + "T09:00"))
+                .andReturn().getResponse().getRedirectedUrl();
+        mvc.perform(get(bookedUrl).session(editor)).andExpect(status().isOk());
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get(pageUrl).session(editor))).contains("一般丙");
+
+        // 編輯者可以刪除整個預約頁。
+        mvc.perform(post(pageUrl + "/delete").session(editor).with(csrf())).andExpect(redirectedUrl("/booking"));
         mvc.perform(get(pageUrl).session(owner)).andExpect(status().isNotFound());
     }
 

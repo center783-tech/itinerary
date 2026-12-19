@@ -7,6 +7,7 @@ import app.itinerary.booking.ScheduleMode;
 import app.itinerary.calendar.CalendarMember;
 import app.itinerary.calendar.EventService;
 import app.itinerary.security.ItineraryPrincipal;
+import app.itinerary.user.AppUser;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -20,10 +21,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
-/** 預約頁主人的管理畫面(需要登入)。對外的預約畫面在 {@link PublicBookingController}。 */
+/** 預約頁建立者與共用編輯者的管理畫面(需要登入)。對外的預約畫面在 {@link PublicBookingController}。 */
 @Controller
 public class BookingAdminController {
 
@@ -75,7 +78,7 @@ public class BookingAdminController {
 
     @GetMapping("/booking/{id}")
     String edit(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id, Model model) {
-        BookingPage page = bookings.getOwned(id, principal.getUserId());
+        BookingPage page = bookings.getManageable(id, principal.getUserId());
         return form(model, principal, BookingPageForm.from(page, LocalDate.now(clock.withZone(zone))), page,
                 bookings.upcomingBookings(id, principal.getUserId()));
     }
@@ -93,7 +96,7 @@ public class BookingAdminController {
         } else {
             result.reject("invalid", "有欄位格式不正確,請檢查時間與數字");
         }
-        return form(model, principal, form, bookings.getOwned(id, principal.getUserId()),
+        return form(model, principal, form, bookings.getManageable(id, principal.getUserId()),
                 bookings.upcomingBookings(id, principal.getUserId()));
     }
 
@@ -110,6 +113,32 @@ public class BookingAdminController {
         return "redirect:/booking/" + id;
     }
 
+    @PostMapping("/booking/{id}/editors")
+    String addEditor(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id,
+                     @RequestParam String email, RedirectAttributes redirect) {
+        try {
+            AppUser added = bookings.addEditor(id, principal.getUserId(), email);
+            redirect.addFlashAttribute("editorMessage", "已加入 " + added.getDisplayName() + " 為共用編輯者");
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("editorError", e.getMessage());
+            redirect.addFlashAttribute("editorEmail", email);
+        }
+        return "redirect:/booking/" + id + "#editors";
+    }
+
+    @PostMapping("/booking/{id}/editors/{userId}/remove")
+    String removeEditor(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id,
+                        @PathVariable Long userId) {
+        bookings.removeEditor(id, principal.getUserId(), userId);
+        return "redirect:/booking/" + id + "#editors";
+    }
+
+    @PostMapping("/booking/{id}/editors/leave")
+    String leave(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id) {
+        bookings.leaveEditors(id, principal.getUserId());
+        return "redirect:/booking";
+    }
+
     private String form(Model model, ItineraryPrincipal principal, BookingPageForm form, BookingPage page,
                         List<Booking> upcoming) {
         form.normalize(); // 驗證失敗重新顯示時,補齊畫面需要的列
@@ -117,6 +146,9 @@ public class BookingAdminController {
         model.addAttribute("form", form);
         model.addAttribute("page", page);
         model.addAttribute("upcoming", upcoming);
+        boolean isOwner = page == null || page.getOwner().getId().equals(principal.getUserId());
+        model.addAttribute("isOwner", isOwner);
+        model.addAttribute("editors", page == null ? List.of() : bookings.editorsOf(page.getId(), principal.getUserId()));
         model.addAttribute("calendars", events.editableCalendars(principal.getUserId()));
         model.addAttribute("baseUrl", baseUrl());
         // 每週模式的每個星期旁邊,列出「最多開放幾天」範圍內預計會有的日期(用表單目前的天數,改了會跟著變)。

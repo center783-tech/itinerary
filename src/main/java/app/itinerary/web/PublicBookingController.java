@@ -144,12 +144,12 @@ public class PublicBookingController {
         return "booked-cancelled";
     }
 
-    /** 預約者本人或預約頁主人才看得到;舊的匿名預約(沒有帳號)仍然靠代號。別人一律當作不存在。 */
+    /** 預約者本人、預約頁建立者或共用編輯者才看得到;舊的匿名預約(沒有帳號)仍然靠代號。別人一律當作不存在。 */
     private Booking visibleBooking(String token, ItineraryPrincipal me) {
         Booking booking = bookings.findByToken(token);
         Long booker = booking.getBookerUserId();
         boolean allowed = booker == null || booker.equals(me.getUserId())
-                || booking.getPage().getOwner().getId().equals(me.getUserId());
+                || bookings.canManage(booking.getPage(), me.getUserId());
         if (!allowed) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }

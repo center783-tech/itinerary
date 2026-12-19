@@ -29,5 +29,9 @@ public interface BookingPageRepository extends JpaRepository<BookingPage, Long> 
     @Query("select p from BookingPage p join fetch p.owner join fetch p.calendar where p.owner.id = :ownerId order by p.id")
     List<BookingPage> findByOwner(Long ownerId);
 
+    @Query("select p from BookingPage p join fetch p.owner join fetch p.calendar"
+            + " where exists (select 1 from BookingPageEditor e where e.page = p and e.user.id = :userId) order by p.id")
+    List<BookingPage> findByEditor(Long userId);
+
     boolean existsBySlug(String slug);
 }

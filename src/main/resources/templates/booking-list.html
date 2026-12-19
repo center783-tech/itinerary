@@ -5,12 +5,14 @@
 <header th:replace="~{chips :: topbar}"></header>
 <main class="page">
     <h1>預約頁</h1>
-    <p class="muted">把預約頁的連結分享給朋友,他們登入後就能在你空閒的時段預約,預約會出現在你的行事曆上。點預約頁名稱或「編輯」可以修改設定、查看與取消預約,也可以刪除整個預約頁。</p>
+    <p class="muted">把預約頁的連結分享給朋友,他們登入後就能在你空閒的時段預約,預約會出現在你的行事曆上。點預約頁名稱或「編輯」可以修改設定、查看與取消預約,也可以刪除整個預約頁。別人把你加為共用編輯者的預約頁也會列在這裡。</p>
 
     <ul class="rows" th:if="${!pages.isEmpty()}">
         <li th:each="p : ${pages}">
             <span>
                 <a th:href="@{/booking/{id}(id=${p.id})}" th:text="${p.title}">預約頁</a>
+                <span class="muted" th:if="${p.owner.id != me.userId}"
+                      th:text="'· 共用編輯 · 建立者 ' + ${p.owner.displayName}"></span>
                 <span class="muted" th:text="'· ' + ${p.mode.label} + ' · ' + ${p.mode.name() == 'DATES' ? #lists.size(p.dateWindows) : #lists.size(p.windows)} + ' 個預約點 · ' + ${p.calendar.name}
                                              + (${p.enabled} ? '' : ' · 已停用')"></span>
                 <br>

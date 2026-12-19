@@ -61,11 +61,14 @@ public class BookingService {
     private final Clock clock;
     private final ZoneId zone;
     private final ApplicationEventPublisher publisher;
+    private final BookingPageEditorRepository editors;
 
     public BookingService(BookingPageRepository pages, BookingRepository bookings, EventService events,
                           EventRepository eventRows, CalendarMemberRepository members, AppUserRepository users,
-                          Clock clock, ZoneId zone, ApplicationEventPublisher publisher) {
+                          Clock clock, ZoneId zone, ApplicationEventPublisher publisher,
+                          BookingPageEditorRepository editors) {
         this.publisher = publisher;
+        this.editors = editors;
         this.pages = pages;
         this.bookings = bookings;
         this.events = events;
@@ -128,17 +131,76 @@ public class BookingService {
 
     // ---------------------------------------------------------------- 主人管理
 
+    // 三種角色:建立者(booking_page.owner_id)、共用編輯者(booking_page_editor)、一般使用者(只能預約)。
+    // 建立者與共用編輯者都能修改設定、取消預約、刪除預約頁;只有建立者能管理共用編輯者與更換行事曆。
+
+    /** 自己建立的預約頁,加上被加為共用編輯者的預約頁。 */
     @Transactional(readOnly = true)
     public List<BookingPage> pagesOf(Long userId) {
-        return pages.findByOwner(userId);
+        List<BookingPage> result = new ArrayList<>(pages.findByOwner(userId));
+        result.addAll(pages.findByEditor(userId));
+        return result;
     }
 
-    /** 只有主人看得到自己的預約頁;別人一律當作不存在。 */
+    /** 只有建立者能拿到;別人(包含共用編輯者)一律當作不存在。用在管理共用編輯者。 */
     @Transactional(readOnly = true)
     public BookingPage getOwned(Long pageId, Long userId) {
         return pages.findWithOwner(pageId)
                 .filter(p -> p.getOwner().getId().equals(userId))
                 .orElseThrow(BookingService::notFound);
+    }
+
+    /** 建立者或共用編輯者能管理的預約頁;一般使用者一律當作不存在。 */
+    @Transactional(readOnly = true)
+    public BookingPage getManageable(Long pageId, Long userId) {
+        return pages.findWithOwner(pageId)
+                .filter(p -> canManage(p, userId))
+                .orElseThrow(BookingService::notFound);
+    }
+
+    /** 這個人是不是建立者或共用編輯者。 */
+    @Transactional(readOnly = true)
+    public boolean canManage(BookingPage page, Long userId) {
+        return page.getOwner().getId().equals(userId) || editors.isEditor(page.getId(), userId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AppUser> editorsOf(Long pageId, Long userId) {
+        getManageable(pageId, userId);
+        return editors.findByPageWithUser(pageId).stream().map(BookingPageEditor::getUser).toList();
+    }
+
+    /** 建立者用 Email 加入共用編輯者。對方必須已經有帳號(帳號由管理者建立)。 */
+    @Transactional
+    public AppUser addEditor(Long pageId, Long ownerId, String email) {
+        BookingPage page = getOwned(pageId, ownerId);
+        String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        if (!EMAIL.matcher(normalized).matches()) {
+            throw new IllegalArgumentException("請輸入正確的 Email");
+        }
+        AppUser user = users.findByEmailIgnoreCase(normalized)
+                .orElseThrow(() -> new IllegalArgumentException("找不到這個 Email 的帳號,請先請管理者建立帳號"));
+        if (user.getId().equals(ownerId)) {
+            throw new IllegalArgumentException("你是建立者,不需要加入自己");
+        }
+        if (editors.isEditor(pageId, user.getId())) {
+            throw new IllegalArgumentException("這個帳號已經是共用編輯者");
+        }
+        editors.save(new BookingPageEditor(page, user));
+        return user;
+    }
+
+    /** 建立者移除共用編輯者。 */
+    @Transactional
+    public void removeEditor(Long pageId, Long ownerId, Long editorUserId) {
+        getOwned(pageId, ownerId);
+        editors.delete(editors.find(pageId, editorUserId).orElseThrow(BookingService::notFound));
+    }
+
+    /** 共用編輯者自己退出。 */
+    @Transactional
+    public void leaveEditors(Long pageId, Long userId) {
+        editors.delete(editors.find(pageId, userId).orElseThrow(BookingService::notFound));
     }
 
     @Transactional
@@ -151,8 +213,12 @@ public class BookingService {
 
     @Transactional
     public BookingPage updatePage(Long pageId, Long userId, PageCommand command) {
-        BookingPage page = getOwned(pageId, userId);
-        if (!page.getCalendar().getId().equals(command.calendarId())) {
+        BookingPage page = getManageable(pageId, userId);
+        // 預約會用建立者的身分建立活動,所以只有建立者能換行事曆;共用編輯者沿用原本的。
+        if (command.calendarId() != null && !page.getCalendar().getId().equals(command.calendarId())) {
+            if (!page.getOwner().getId().equals(userId)) {
+                throw new IllegalArgumentException("只有建立者可以更換預約寫入的行事曆");
+            }
             page.setCalendar(editableCalendar(command.calendarId(), userId));
         }
         apply(page, command);
@@ -165,23 +231,25 @@ public class BookingService {
      */
     @Transactional
     public void deletePage(Long pageId, Long userId) {
-        BookingPage page = getOwned(pageId, userId);
+        BookingPage page = getManageable(pageId, userId);
         for (Booking booking : bookings.findUpcoming(pageId, clock.instant())) {
             removeBooking(booking);
         }
+        // 資料庫也會 ON DELETE CASCADE,但先用 Hibernate 刪,避免同一個交易裡還留著指向已刪預約頁的物件。
+        editors.deleteAll(editors.findByPageWithUser(pageId));
         pages.delete(page);
     }
 
     @Transactional(readOnly = true)
     public List<Booking> upcomingBookings(Long pageId, Long userId) {
-        getOwned(pageId, userId);
+        getManageable(pageId, userId);
         return bookings.findUpcoming(pageId, clock.instant());
     }
 
     @Transactional
     public void cancelByOwner(Long bookingId, Long userId) {
         Booking booking = bookings.findWithPage(bookingId)
-                .filter(b -> b.getPage().getOwner().getId().equals(userId))
+                .filter(b -> canManage(b.getPage(), userId))
                 .orElseThrow(BookingService::notFound);
         removeBooking(booking);
     }

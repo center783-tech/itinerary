@@ -241,6 +241,70 @@ class BookingServiceTest {
     }
 
     @Test
+    void coEditorsCanManageButOnlyTheCreatorManagesEditorsAndCalendar() {
+        BookingPage page = newPage("b20@example.com");
+        AppUser editor = users.register("b20-editor@example.com", "secret-pass", "編輯者");
+        AppUser regular = users.register("b20-user@example.com", "secret-pass", "一般");
+        Long editorCalendar = calendars.calendarList(editor.getId()).getFirst().getCalendar().getId();
+        List<BookingWindow> windows = List.of(new BookingWindow(2, LocalTime.of(9, 0), LocalTime.of(10, 0)));
+
+        // 一般使用者:看不到、不能改、不能加編輯者。
+        assertThatThrownBy(() -> bookings.getManageable(page.getId(), regular.getId()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> bookings.updatePage(page.getId(), regular.getId(),
+                new PageCommand(calendarId, "改", null, 2, 14, true, windows)))
+                .isInstanceOf(ResponseStatusException.class);
+
+        // 建立者用 Email 加入(不分大小寫);重複加入、加自己、不存在的帳號都擋下。
+        bookings.addEditor(page.getId(), owner.getId(), " B20-Editor@Example.com ");
+        assertThatThrownBy(() -> bookings.addEditor(page.getId(), owner.getId(), "b20-editor@example.com"))
+                .hasMessageContaining("已經是");
+        assertThatThrownBy(() -> bookings.addEditor(page.getId(), owner.getId(), "b20@example.com"))
+                .hasMessageContaining("建立者");
+        assertThatThrownBy(() -> bookings.addEditor(page.getId(), owner.getId(), "nobody@example.com"))
+                .hasMessageContaining("找不到");
+        assertThat(bookings.editorsOf(page.getId(), owner.getId())).extracting(AppUser::getEmail)
+                .containsExactly("b20-editor@example.com");
+
+        // 共用編輯者:看得到、能改設定與取消預約,但不能加編輯者、不能換行事曆。
+        assertThat(bookings.pagesOf(editor.getId())).extracting(BookingPage::getId).containsExactly(page.getId());
+        assertThat(bookings.pagesOf(regular.getId())).isEmpty();
+        bookings.updatePage(page.getId(), editor.getId(), new PageCommand(calendarId, "編輯者改的", null, 2, 14, true, windows));
+        assertThat(bookings.getManageable(page.getId(), owner.getId()).getTitle()).isEqualTo("編輯者改的");
+        assertThatThrownBy(() -> bookings.updatePage(page.getId(), editor.getId(),
+                new PageCommand(editorCalendar, "換行事曆", null, 2, 14, true, windows)))
+                .hasMessageContaining("只有建立者");
+        assertThatThrownBy(() -> bookings.addEditor(page.getId(), editor.getId(), "b20-user@example.com"))
+                .isInstanceOf(ResponseStatusException.class);
+
+        Booking booking = bookings.book(page.getSlug(), TUESDAY.atTime(9, 0), "小美", "mei@example.com", null);
+        assertThat(bookings.upcomingBookings(page.getId(), editor.getId())).hasSize(1);
+        assertThatThrownBy(() -> bookings.cancelByOwner(booking.getId(), regular.getId()))
+                .isInstanceOf(ResponseStatusException.class);
+        bookings.cancelByOwner(booking.getId(), editor.getId());
+        assertThat(bookings.upcomingBookings(page.getId(), owner.getId())).isEmpty();
+
+        // 建立者移除後,就跟一般使用者一樣。
+        bookings.removeEditor(page.getId(), owner.getId(), editor.getId());
+        assertThatThrownBy(() -> bookings.getManageable(page.getId(), editor.getId()))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void coEditorCanDeleteThePageAndCanLeave() {
+        BookingPage page = newPage("b21@example.com");
+        AppUser editor = users.register("b21-editor@example.com", "secret-pass", "編輯者");
+        bookings.addEditor(page.getId(), owner.getId(), "b21-editor@example.com");
+
+        bookings.leaveEditors(page.getId(), editor.getId());
+        assertThat(bookings.pagesOf(editor.getId())).isEmpty();
+
+        bookings.addEditor(page.getId(), owner.getId(), "b21-editor@example.com");
+        bookings.deletePage(page.getId(), editor.getId());
+        assertThat(bookings.pagesOf(owner.getId())).isEmpty();
+    }
+
+    @Test
     void pageSettingsAreValidated() {
         BookingPage page = newPage("b13@example.com");
         List<BookingWindow> ok = List.of(new BookingWindow(1, LocalTime.of(9, 0), LocalTime.of(12, 0)));

@@ -8,6 +8,9 @@
     <h1 th:text="${page == null} ? '建立預約頁' : '編輯預約頁'">預約頁</h1>
     <p class="notice" th:if="${param.saved}">已儲存。</p>
 
+    <p class="muted" th:if="${page != null and !isOwner}"
+       th:text="'你是這個預約頁的共用編輯者,建立者是 ' + ${page.owner.displayName} + '。'">共用編輯者</p>
+
     <div th:if="${page != null and page.enabled}">
         <p class="muted">分享這個連結給想預約的人:</p>
         <p><a th:href="@{/book/{slug}(slug=${page.slug})}" th:text="${baseUrl} + '/book/' + ${page.slug}">連結</a></p>
@@ -22,18 +25,23 @@
         <label>說明(可留空)
             <textarea th:field="*{description}" rows="3" maxlength="2000"></textarea>
         </label>
-        <label>預約會建立在哪個行事曆
+        <label th:if="${isOwner}">預約會建立在哪個行事曆
             <select th:field="*{calendarId}">
                 <option th:each="m : ${calendars}" th:value="${m.calendar.id}" th:text="${m.calendar.name}">行事曆</option>
             </select>
         </label>
+        <div th:unless="${isOwner}">
+            <p>預約會建立在建立者的行事曆「<strong th:text="${page.calendar.name}">行事曆</strong>」
+                <span class="muted">(只有建立者可以更換)</span></p>
+            <input type="hidden" th:field="*{calendarId}">
+        </div>
 
         <div class="when">
             <label>至少提前幾小時預約 <input type="number" th:field="*{noticeHours}" min="0" max="720"></label>
             <label>最多開放幾天後 <input type="number" th:field="*{daysAhead}" min="1" max="365"></label>
             <label>每個帳號最多預約幾個時段 <input type="number" th:field="*{perUserLimit}" min="1" max="10"></label>
         </div>
-        <p class="muted">預約者可以在同一天一次預約好幾個「接在一起」的預約點(上一個的結束正好是下一個的開始)。設成 1 就只能預約單一預約點。</p>
+        <p class="muted">每個帳號在這個預約頁同時最多能有幾筆還沒結束的預約;預約取消或時間過了就會空出名額。</p>
 
         <!-- 開放方式二選一;兩邊填的資料都會保留,切換不會弄丟 -->
         <fieldset class="mode-picker">
@@ -156,6 +164,40 @@
             </li>
         </ul>
         <p class="muted" th:if="${upcoming.isEmpty()}">目前沒有預約。</p>
+    </section>
+
+    <section th:if="${page != null}" id="editors">
+        <h2>共用編輯者</h2>
+        <p class="muted">共用編輯者可以修改這個預約頁的設定、取消預約,也可以刪除整個預約頁。只有建立者能加入或移除共用編輯者。其他登入的人只能預約。</p>
+        <p class="notice" th:if="${editorMessage}" th:text="${editorMessage}"></p>
+        <p class="error" th:if="${editorError}" th:text="${editorError}"></p>
+        <ul class="rows">
+            <li>
+                <span><strong th:text="${page.owner.displayName}">建立者</strong>
+                    <span class="muted" th:text="'· ' + ${page.owner.email} + ' · 建立者'"></span></span>
+            </li>
+            <li th:each="u : ${editors}">
+                <span><span th:text="${u.displayName}">編輯者</span>
+                    <span class="muted" th:text="'· ' + ${u.email} + ' · 共用編輯者'"></span></span>
+                <form th:if="${isOwner}" method="post"
+                      th:action="@{/booking/{id}/editors/{uid}/remove(id=${page.id},uid=${u.id})}"
+                      onsubmit="return confirm('確定移除這位共用編輯者?')">
+                    <button type="submit" class="link danger-text">移除</button>
+                </form>
+                <form th:if="${u.id == me.userId}" method="post"
+                      th:action="@{/booking/{id}/editors/leave(id=${page.id})}"
+                      onsubmit="return confirm('確定退出?退出後就不能再管理這個預約頁。')">
+                    <button type="submit" class="link danger-text">退出</button>
+                </form>
+            </li>
+        </ul>
+        <form th:if="${isOwner}" method="post" th:action="@{/booking/{id}/editors(id=${page.id})}" class="inline-form">
+            <label>用 Email 加入共用編輯者
+                <input type="email" name="email" required maxlength="255" th:value="${editorEmail}"
+                       placeholder="friend@example.com">
+            </label>
+            <button type="submit">加入</button>
+        </form>
     </section>
 
     <section th:if="${page != null}">
