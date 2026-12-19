@@ -62,11 +62,13 @@ public class BookingService {
     private final ZoneId zone;
     private final ApplicationEventPublisher publisher;
     private final BookingPageEditorRepository editors;
+    private final BookingPageHiddenRepository hidden;
 
     public BookingService(BookingPageRepository pages, BookingRepository bookings, EventService events,
                           EventRepository eventRows, CalendarMemberRepository members, AppUserRepository users,
                           Clock clock, ZoneId zone, ApplicationEventPublisher publisher,
-                          BookingPageEditorRepository editors) {
+                          BookingPageEditorRepository editors, BookingPageHiddenRepository hidden) {
+        this.hidden = hidden;
         this.publisher = publisher;
         this.editors = editors;
         this.pages = pages;
@@ -140,6 +142,36 @@ public class BookingService {
         List<BookingPage> result = new ArrayList<>(pages.findByOwner(userId));
         result.addAll(pages.findSharedWith(userId));
         return result;
+    }
+
+    // ---------------------------------------------------------------- 首頁側欄:預約活動顯示與否
+
+    /** 這個帳號在首頁側欄取消勾選的預約頁 id。 */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> hiddenPageIds(Long userId) {
+        return new java.util.HashSet<>(hidden.pageIdsHiddenBy(userId));
+    }
+
+    /**
+     * 要從日曆上藏起來的活動 id:這個帳號取消勾選的預約頁,所有預約對應的行事曆活動。
+     * 每筆預約都對應一個活動({@code booking.event_id}),所以用預約反查就能濾掉,不必改活動本身。
+     */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> hiddenEventIds(Long userId) {
+        List<Long> pageIds = hidden.pageIdsHiddenBy(userId);
+        return pageIds.isEmpty() ? java.util.Set.of() : new java.util.HashSet<>(bookings.eventIdsOfPages(pageIds));
+    }
+
+    /** 切換側欄的勾選。只有能管理這個預約頁的人(建立者、共用編輯者)看得到這個選項,其他人一律當作不存在。 */
+    @Transactional
+    public void setShownOnCalendar(Long pageId, Long userId, boolean shown) {
+        getManageable(pageId, userId);
+        Optional<BookingPageHidden> row = hidden.findByPageIdAndUserId(pageId, userId);
+        if (shown) {
+            row.ifPresent(hidden::delete);
+        } else if (row.isEmpty()) {
+            hidden.save(new BookingPageHidden(pageId, userId));
+        }
     }
 
     /** 只有建立者能拿到;別人(包含共用編輯者)一律當作不存在。用在管理共用編輯者。 */

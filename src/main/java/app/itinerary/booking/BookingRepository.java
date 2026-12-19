@@ -29,6 +29,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             """)
     Optional<Booking> findByToken(String token);
 
+    @Query("select b.eventId from Booking b where b.page.id in :pageIds")
+    List<Long> eventIdsOfPages(java.util.Collection<Long> pageIds);
+
     @Query("select b from Booking b join fetch b.page p join fetch p.owner where b.id = :id")
     Optional<Booking> findWithPage(Long id);
 }

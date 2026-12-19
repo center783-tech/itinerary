@@ -1,5 +1,6 @@
 package app.itinerary.web;
 
+import app.itinerary.booking.BookingService;
 import app.itinerary.calendar.CalendarService;
 import app.itinerary.calendar.DayView;
 import app.itinerary.calendar.EventService;
@@ -27,8 +28,11 @@ public class HomeController {
     private final CalendarService calendarService;
     private final EventService eventService;
     private final ZoneId zone;
+    private final BookingService bookingService;
 
-    public HomeController(CalendarService calendarService, EventService eventService, ZoneId zone) {
+    public HomeController(CalendarService calendarService, EventService eventService, ZoneId zone,
+                          BookingService bookingService) {
+        this.bookingService = bookingService;
         this.calendarService = calendarService;
         this.eventService = eventService;
         this.zone = zone;
@@ -74,7 +78,10 @@ public class HomeController {
             }
         }
 
-        List<Occurrence> occurrences = eventService.occurrences(principal.getUserId(), first, last);
+        // 側欄取消勾選的預約頁,它的預約活動不畫在日曆上(只是畫面,資料還在)。
+        java.util.Set<Long> hiddenEvents = bookingService.hiddenEventIds(principal.getUserId());
+        List<Occurrence> occurrences = eventService.occurrences(principal.getUserId(), first, last).stream()
+                .filter(o -> !hiddenEvents.contains(o.eventId())).toList();
         // 一次查出整段範圍的場次,再分配到每一天的格子,避免每一天各查一次資料庫。
         List<DayView> days = new ArrayList<>();
         for (LocalDate d = first; !d.isAfter(last); d = d.plusDays(1)) {
@@ -83,6 +90,8 @@ public class HomeController {
 
         model.addAttribute("me", principal);
         model.addAttribute("calendars", calendarService.calendarList(principal.getUserId()));
+        model.addAttribute("bookingPages", bookingService.pagesOf(principal.getUserId()));
+        model.addAttribute("hiddenBookingPages", bookingService.hiddenPageIds(principal.getUserId()));
         model.addAttribute("invitationCount", calendarService.pendingInvitations(principal.getUserId()).size());
         model.addAttribute("canCreate", !eventService.editableCalendars(principal.getUserId()).isEmpty());
         model.addAttribute("view", mode);

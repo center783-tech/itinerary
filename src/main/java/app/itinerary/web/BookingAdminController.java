@@ -46,6 +46,18 @@ public class BookingAdminController {
         this.zone = zone;
     }
 
+    /** 首頁側欄的勾選框:切換這個預約頁的預約活動要不要顯示在日曆上,然後回到原本的檢視與日期。 */
+    @PostMapping("/booking/{id}/visible")
+    String toggleVisible(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id,
+                         @RequestParam(defaultValue = "false") boolean visible,
+                         @RequestParam(defaultValue = "month") String view,
+                         @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+                                 iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
+        bookings.setShownOnCalendar(id, principal.getUserId(), visible);
+        String safeView = "week".equals(view) || "day".equals(view) ? view : "month";
+        return "redirect:/?view=" + safeView + (date == null ? "" : "&date=" + date);
+    }
+
     @GetMapping("/booking")
     String list(@AuthenticationPrincipal ItineraryPrincipal principal, Model model) {
         model.addAttribute("me", principal);

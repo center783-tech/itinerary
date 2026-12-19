@@ -23,6 +23,23 @@
                 <span class="role" th:text="${m.calendar.personal} ? '個人' : ${m.role.label}">個人</span>
             </li>
         </ul>
+        <!-- 自己建立或共同編輯的預約頁:取消勾選,它的預約活動就不顯示在日曆上 -->
+        <th:block th:if="${!bookingPages.isEmpty()}">
+            <h2>預約頁</h2>
+            <ul class="calendars">
+                <li th:each="p : ${bookingPages}">
+                    <form method="post" class="visibility" th:action="@{/booking/{id}/visible(id=${p.id})}">
+                        <input type="hidden" name="view" th:value="${view}">
+                        <input type="hidden" name="date" th:value="${date}">
+                        <input type="checkbox" name="visible" value="true" th:checked="${!hiddenBookingPages.contains(p.id)}"
+                               th:attr="aria-label='顯示預約頁 ' + ${p.title} + ' 的預約'" onchange="this.form.submit()">
+                    </form>
+                    <span class="swatch" th:style="'background:' + ${p.calendar.color}"></span>
+                    <a class="name" th:href="@{/booking/{id}(id=${p.id})}" th:text="${p.title}">預約頁</a>
+                    <span class="role">預約</span>
+                </li>
+            </ul>
+        </th:block>
     </aside>
 
     <section class="calendar-pane">

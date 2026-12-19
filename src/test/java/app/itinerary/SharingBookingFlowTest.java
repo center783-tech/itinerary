@@ -208,6 +208,46 @@ class SharingBookingFlowTest {
     }
 
     @Test
+    void sidebarCheckboxHidesAPagesBookingsFromTheCalendar() throws Exception {
+        MockHttpSession owner = signUpAndLogin("flow.side.owner@example.com", "側欄主人");
+        MockHttpSession guest = signUpAndLogin("flow.side.guest@example.com", "預約的人");
+        MockHttpSession stranger = signUpAndLogin("flow.side.stranger@example.com", "路人");
+        String calendarId = find(body(mvc, get("/booking/new").session(owner)), "<option value=\"(\\d+)\"");
+        String pageUrl = mvc.perform(createPage(owner, calendarId, "側欄測試頁"))
+                .andExpect(redirectedUrlPattern("/booking/*")).andReturn().getResponse().getRedirectedUrl();
+        String slug = find(body(mvc, get(pageUrl).session(owner)), "/book/([a-z0-9]{10})");
+        String pageId = pageUrl.substring(pageUrl.lastIndexOf('/') + 1);
+        mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", TOMORROW + "T09:00"))
+                .andExpect(redirectedUrlPattern("/booked/*"));
+
+        // 側欄列出自己的預約頁,預設勾選,預約活動顯示在日曆上;沒有預約頁的人看不到這一區。
+        String home = body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()));
+        org.assertj.core.api.Assertions.assertThat(home).contains("側欄測試頁").contains("預約:預約的人")
+                .contains("/booking/" + pageId + "/visible");
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/").session(stranger))).doesNotContain("<h2>預約頁</h2>")
+                .doesNotContain("側欄測試頁");
+
+        // 取消勾選:回到原本的檢視與日期,預約活動不再顯示,但資料還在(預約頁管理頁仍列得出來)。
+        mvc.perform(post("/booking/" + pageId + "/visible").session(owner).with(csrf())
+                        .param("view", "day").param("date", TOMORROW.toString()))
+                .andExpect(redirectedUrl("/?view=day&date=" + TOMORROW));
+        String hidden = body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()));
+        org.assertj.core.api.Assertions.assertThat(hidden).contains("側欄測試頁").doesNotContain("預約:預約的人");
+        mvc.perform(get(pageUrl).session(owner)).andExpect(content().string(containsString("flow.side.guest@example.com")));
+
+        // 勾回來又出現。
+        mvc.perform(post("/booking/" + pageId + "/visible").session(owner).with(csrf()).param("visible", "true")
+                        .param("view", "day").param("date", TOMORROW.toString()))
+                .andExpect(status().is3xxRedirection());
+        mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
+                .andExpect(content().string(containsString("預約:預約的人")));
+
+        // 只影響自己的畫面;不能管理這個預約頁的人送出請求一律 404。
+        mvc.perform(post("/booking/" + pageId + "/visible").session(stranger).with(csrf()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void disabledOrDeletedPagesStopWorkingAndOthersCannotEditThem() throws Exception {
         MockHttpSession owner = signUpAndLogin("flow.book2.owner@example.com", "主人二");
         MockHttpSession other = signUpAndLogin("flow.book2.other@example.com", "別人二");
