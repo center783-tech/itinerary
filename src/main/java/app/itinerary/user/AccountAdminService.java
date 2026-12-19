@@ -85,6 +85,27 @@ public class AccountAdminService {
         otherUser(adminId, userId, "不能停用自己").setEnabled(enabled);
     }
 
+    /**
+     * 修改 Email(也可以改自己的)。Email 就是密碼登入的帳號,也是 Google 登入第一次綁定時比對的依據;
+     * 已經綁定 Google 的帳號靠 google_subject 登入,改 Email 不會讓它失效。
+     */
+    @Transactional
+    public void changeEmail(Long adminId, Long userId, String rawEmail) {
+        requireAdmin(adminId);
+        AppUser user = users.findById(userId).orElseThrow(AccountAdminService::notFound);
+        String normalized = rawEmail == null ? "" : rawEmail.trim().toLowerCase(Locale.ROOT);
+        if (!EMAIL.matcher(normalized).matches() || normalized.length() > 255) {
+            throw new IllegalArgumentException("請輸入正確的 Email");
+        }
+        if (normalized.equalsIgnoreCase(user.getEmail())) {
+            return;
+        }
+        if (users.existsByEmailIgnoreCase(normalized)) {
+            throw new IllegalArgumentException("這個 Email 已經有帳號了");
+        }
+        user.setEmail(normalized);
+    }
+
     /** 重設密碼(也可以替自己重設)。 */
     @Transactional
     public void resetPassword(Long adminId, Long userId, String rawPassword) {

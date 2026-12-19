@@ -54,6 +54,12 @@ public class AdminController {
         return run(redirect, "已變更層級", () -> admin.changeRole(me.getUserId(), id, role));
     }
 
+    @PostMapping("/admin/users/{id}/email")
+    String email(@AuthenticationPrincipal ItineraryPrincipal me, @PathVariable Long id,
+                 @RequestParam String email, RedirectAttributes redirect) {
+        return run(redirect, "已修改 Email", () -> admin.changeEmail(me.getUserId(), id, email));
+    }
+
     @PostMapping("/admin/users/{id}/password")
     String password(@AuthenticationPrincipal ItineraryPrincipal me, @PathVariable Long id,
                     @RequestParam String password, RedirectAttributes redirect) {

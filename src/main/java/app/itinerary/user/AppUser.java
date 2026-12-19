@@ -74,6 +74,7 @@ public class AppUser {
     public void setTimeZone(String timeZone) { this.timeZone = timeZone; }
     public boolean isEmailVerified() { return emailVerified; }
     public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
+    public void setEmail(String email) { this.email = email; }
     public String getGoogleSubject() { return googleSubject; }
     public void setGoogleSubject(String googleSubject) { this.googleSubject = googleSubject; }
     public String getIcsToken() { return icsToken; }

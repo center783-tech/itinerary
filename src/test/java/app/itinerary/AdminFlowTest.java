@@ -121,6 +121,29 @@ class AdminFlowTest {
     }
 
     @Test
+    void adminChangesAnEmailAndTheNewOneLogsIn() throws Exception {
+        MockHttpSession admin = account("admin.a7@example.com", "管理員七", UserRole.ADMIN);
+        account("admin.a7.old@example.com", "舊信箱", UserRole.MEMBER);
+        account("admin.a7.taken@example.com", "已占用", UserRole.MEMBER);
+        Long id = idOf("admin.a7.old@example.com");
+
+        mvc.perform(post("/admin/users/" + id + "/email").session(admin).with(csrf()).param("email", " Admin.A7.New@Example.com "))
+                .andExpect(flash().attribute("message", "已修改 Email"));
+        assertThat(users.findById(id).orElseThrow().getEmail()).isEqualTo("admin.a7.new@example.com");
+        login("admin.a7.new@example.com", "correct-horse");
+
+        mvc.perform(post("/admin/users/" + id + "/email").session(admin).with(csrf()).param("email", "admin.a7.taken@example.com"))
+                .andExpect(flash().attribute("error", containsString("已經有帳號")));
+        mvc.perform(post("/admin/users/" + id + "/email").session(admin).with(csrf()).param("email", "不是信箱"))
+                .andExpect(flash().attribute("error", containsString("正確的 Email")));
+        assertThat(users.findById(id).orElseThrow().getEmail()).isEqualTo("admin.a7.new@example.com");
+
+        MockHttpSession member = login("admin.a7.taken@example.com", "correct-horse");
+        mvc.perform(post("/admin/users/" + id + "/email").session(member).with(csrf()).param("email", "hijack@example.com"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void disablingLogsTheAccountOutAndBlocksLogin() throws Exception {
         MockHttpSession admin = account("admin.a4@example.com", "管理員四", UserRole.ADMIN);
         MockHttpSession friend = account("admin.a4.friend@example.com", "朋友四", UserRole.MEMBER);

@@ -153,8 +153,12 @@ aside > .button { display: block; text-align: center; margin-bottom: 16px; }
   .block { padding: 1px 3px; font-size: 11px; }
 }
 /* 帳號管理:每列操作較多,窄螢幕時換行 */
-.admin-users li { flex-wrap: wrap; }
+/* 帳號管理頁:頁面撐滿寬度,帳號排成卡片格,依視窗寬度自動排 1~5 排 */
+.page.wide { max-width: none; }
+.admin-users { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+.admin-users li { flex-direction: column; align-items: stretch; justify-content: flex-start; }
 .admin-users li.disabled > span:first-child { opacity: .6; }
 .admin-users .row-actions { flex-wrap: wrap; }
 .admin-users .row-actions form { display: flex; gap: 6px; align-items: center; }
+.admin-users .row-actions input[type=email] { width: 15em; max-width: 100%; padding: 6px; font-size: 14px; }
 .admin-users .row-actions input[type=password] { width: 9em; padding: 6px; font-size: 14px; }
