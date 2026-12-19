@@ -32,6 +32,9 @@ aside { padding: 16px; border-right: 1px solid #8884; }
 .inline-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .inline-form input[type=color] { padding: 2px; height: 40px; width: 56px; }
 .danger-text { color: #d33; }
+/* 刪除預約頁:實心邊框的大按鈕(至少 44px 高),比純文字連結好按,也不會點到旁邊的空白 */
+button.button-danger { justify-self: start; min-height: 44px; padding: 10px 20px; font-size: 16px; background: none; color: #d33; border: 2px solid #d33; border-radius: 8px; font-weight: 600; }
+button.button-danger:hover, button.button-danger:focus-visible { background: #d33; color: #fff; }
 .notice-link { display: block; margin-bottom: 12px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 15%, transparent); color: inherit; font-size: 14px; }
 .calendars form.visibility { display: block; }
 .calendars form.visibility input { padding: 0; }

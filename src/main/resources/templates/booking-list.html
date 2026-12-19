@@ -23,7 +23,7 @@
                 <a class="button ghost" th:href="@{/booking/{id}(id=${p.id})}">編輯</a>
                 <form method="post" th:action="@{/booking/{id}/delete(id=${p.id})}"
                       onsubmit="return confirm('確定刪除這個預約頁?還沒發生的預約會一起取消,行事曆上的活動也會刪除。')">
-                    <button type="submit" class="link danger-text">刪除</button>
+                    <button type="submit" class="button-danger">刪除</button>
                 </form>
             </span>
         </li>

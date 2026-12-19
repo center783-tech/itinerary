@@ -209,7 +209,7 @@
     <section th:if="${page != null}">
         <form method="post" th:action="@{/booking/{id}/delete(id=${page.id})}"
               onsubmit="return confirm('確定刪除這個預約頁?還沒發生的預約會一起取消,行事曆上的活動也會刪除。')">
-            <button type="submit" class="link danger-text">刪除預約頁</button>
+            <button type="submit" class="button-danger">刪除預約頁</button>
         </form>
     </section>
 </main>
