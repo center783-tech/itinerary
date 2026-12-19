@@ -126,7 +126,8 @@ public class AccountAdminService {
         return users.findById(userId).orElseThrow(AccountAdminService::notFound);
     }
 
-    private static String checkedPassword(String raw) {
+    /** 新密碼的長度規則(管理員重設與使用者自己改共用)。 */
+    static String checkedPassword(String raw) {
         if (raw == null || raw.length() < MIN_PASSWORD) {
             throw new IllegalArgumentException("密碼至少 " + MIN_PASSWORD + " 個字");
         }

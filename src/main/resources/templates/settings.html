@@ -6,6 +6,27 @@
 <main class="page">
     <h1>手機與提醒</h1>
 
+    <section>
+        <h2>變更密碼</h2>
+        <p class="notice" th:if="${passwordSaved}" th:text="${passwordSaved}"></p>
+        <p class="error" th:if="${passwordError}" th:text="${passwordError}"></p>
+        <form method="post" th:action="@{/settings/password}" class="password-form"
+              onsubmit="var f=this.elements; f.passwordConfirm.setCustomValidity(f.newPassword.value === f.passwordConfirm.value ? '' : '兩次輸入的新密碼不一致'); return this.reportValidity()">
+            <label>目前的密碼
+                <input type="password" name="oldPassword" required autocomplete="current-password">
+            </label>
+            <label>新密碼(至少 8 個字)
+                <input type="password" name="newPassword" required minlength="8" autocomplete="new-password">
+            </label>
+            <label>確認新密碼
+                <input type="password" name="passwordConfirm" required minlength="8" autocomplete="new-password"
+                       oninput="this.setCustomValidity('')">
+            </label>
+            <button type="submit">更新密碼</button>
+        </form>
+        <p class="muted">忘記目前的密碼時,請管理員到「帳號管理」替你重設(管理員不需要知道舊密碼)。只用 Google 登入的帳號沒有密碼。</p>
+    </section>
+
     <section id="push-section" th:attr="data-key-url=@{/push/public-key},data-subscribe-url=@{/push/subscribe},data-unsubscribe-url=@{/push/unsubscribe},data-test-url=@{/push/test}">
         <h2>活動提醒通知</h2>
         <p class="muted">活動快開始時,手機或電腦會跳出通知;有人預約你的預約頁時也會通知你。

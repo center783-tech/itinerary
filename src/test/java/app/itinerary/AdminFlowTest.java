@@ -121,6 +121,50 @@ class AdminFlowTest {
     }
 
     @Test
+    void userChangesOwnPasswordOnlyAfterConfirmingTheOldOne() throws Exception {
+        MockHttpSession me = account("admin.a8@example.com", "改密碼的人", UserRole.MEMBER);
+        Long id = idOf("admin.a8@example.com");
+        String url = "/settings/password";
+
+        mvc.perform(post(url).session(me).with(csrf()).param("oldPassword", "wrong-old-pass")
+                        .param("newPassword", "fresh-pass-1").param("passwordConfirm", "fresh-pass-1"))
+                .andExpect(flash().attribute("passwordError", "目前的密碼不正確"));
+        mvc.perform(post(url).session(me).with(csrf()).param("oldPassword", "correct-horse")
+                        .param("newPassword", "fresh-pass-1").param("passwordConfirm", "fresh-pass-2"))
+                .andExpect(flash().attribute("passwordError", "兩次輸入的新密碼不一致"));
+        mvc.perform(post(url).session(me).with(csrf()).param("oldPassword", "correct-horse")
+                        .param("newPassword", "short").param("passwordConfirm", "short"))
+                .andExpect(flash().attribute("passwordError", containsString("密碼至少")));
+        mvc.perform(post(url).session(me).with(csrf()).param("oldPassword", "correct-horse")
+                        .param("newPassword", "correct-horse").param("passwordConfirm", "correct-horse"))
+                .andExpect(flash().attribute("passwordError", containsString("不能和目前的密碼一樣")));
+        login("admin.a8@example.com", "correct-horse");
+
+        mvc.perform(post(url).session(me).with(csrf()).param("oldPassword", "correct-horse")
+                        .param("newPassword", "fresh-pass-1").param("passwordConfirm", "fresh-pass-1"))
+                .andExpect(flash().attribute("passwordSaved", "密碼已更新"));
+        login("admin.a8@example.com", "fresh-pass-1");
+        MvcResult oldLogin = mvc.perform(post("/login").with(csrf()).param("email", "admin.a8@example.com")
+                .param("password", "correct-horse")).andReturn();
+        assertThat(oldLogin.getResponse().getRedirectedUrl()).isNotEqualTo("/");
+
+        // 只用 Google 的帳號沒有密碼可以比對,不能自己設定
+        MockHttpSession admin = account("admin.a8.boss@example.com", "管理員八", UserRole.ADMIN);
+        mvc.perform(post("/admin/users").session(admin).with(csrf()).param("email", "admin.a8.google@example.com")
+                .param("displayName", "只用 Google").param("password", "").param("role", "MEMBER"));
+        assertThat(users.findById(id)).isPresent();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> accountService.changePassword(
+                        idOf("admin.a8.google@example.com"), "anything", "fresh-pass-9"))
+                .hasMessageContaining("只用 Google");
+
+        // 管理員重設別人的密碼不需要舊密碼
+        mvc.perform(post("/admin/users/" + id + "/password").session(admin).with(csrf())
+                        .param("password", "admin-set-pass").param("passwordConfirm", "admin-set-pass"))
+                .andExpect(flash().attribute("message", "已重設密碼"));
+        login("admin.a8@example.com", "admin-set-pass");
+    }
+
+    @Test
     void adminChangesAnEmailAndTheNewOneLogsIn() throws Exception {
         MockHttpSession admin = account("admin.a7@example.com", "管理員七", UserRole.ADMIN);
         account("admin.a7.old@example.com", "舊信箱", UserRole.MEMBER);
@@ -172,7 +216,15 @@ class AdminFlowTest {
         Long adminId = idOf("admin.a5@example.com");
 
         mvc.perform(post("/admin/users/" + idOf("admin.a5.friend@example.com") + "/password").session(admin).with(csrf())
-                .param("password", "brand-new-pass")).andExpect(flash().attribute("message", "已重設密碼"));
+                .param("password", "brand-new-pass").param("passwordConfirm", "brand-new-pass"))
+                .andExpect(flash().attribute("message", "已重設密碼"));
+        login("admin.a5.friend@example.com", "brand-new-pass");
+        // 兩次密碼不一致(或沒填確認)就不會重設
+        mvc.perform(post("/admin/users/" + idOf("admin.a5.friend@example.com") + "/password").session(admin).with(csrf())
+                .param("password", "another-pass-1").param("passwordConfirm", "another-pass-2"))
+                .andExpect(flash().attribute("error", "兩次輸入的密碼不一致"));
+        mvc.perform(post("/admin/users/" + idOf("admin.a5.friend@example.com") + "/password").session(admin).with(csrf())
+                .param("password", "another-pass-1")).andExpect(flash().attribute("error", "兩次輸入的密碼不一致"));
         login("admin.a5.friend@example.com", "brand-new-pass");
 
         mvc.perform(post("/admin/users/" + adminId + "/role").session(admin).with(csrf()).param("role", "MEMBER"))

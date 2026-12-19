@@ -62,7 +62,13 @@ public class AdminController {
 
     @PostMapping("/admin/users/{id}/password")
     String password(@AuthenticationPrincipal ItineraryPrincipal me, @PathVariable Long id,
-                    @RequestParam String password, RedirectAttributes redirect) {
+                    @RequestParam String password, @RequestParam(required = false) String passwordConfirm,
+                    RedirectAttributes redirect) {
+        // 瀏覽器端也會檢查,這裡擋掉繞過畫面直接送出的請求
+        if (!password.equals(passwordConfirm)) {
+            redirect.addFlashAttribute("error", "兩次輸入的密碼不一致");
+            return "redirect:/admin/users";
+        }
         return run(redirect, "已重設密碼", () -> admin.resetPassword(me.getUserId(), id, password));
     }
 

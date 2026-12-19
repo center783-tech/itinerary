@@ -9,6 +9,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /** 手機與提醒:推播提醒設定與行事曆訂閱連結(ICS)。 */
@@ -45,6 +46,24 @@ public class SettingsController {
             return "redirect:/settings?reminderError";
         }
         return "redirect:/settings?reminderSaved";
+    }
+
+    @PostMapping("/settings/password")
+    String password(@AuthenticationPrincipal ItineraryPrincipal principal, @RequestParam String oldPassword,
+                    @RequestParam String newPassword, @RequestParam(required = false) String passwordConfirm,
+                    RedirectAttributes redirect) {
+        // 瀏覽器端也會檢查兩次是否一致,這裡擋掉繞過畫面的請求
+        if (!newPassword.equals(passwordConfirm)) {
+            redirect.addFlashAttribute("passwordError", "兩次輸入的新密碼不一致");
+            return "redirect:/settings";
+        }
+        try {
+            users.changePassword(principal.getUserId(), oldPassword, newPassword);
+            redirect.addFlashAttribute("passwordSaved", "密碼已更新");
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("passwordError", e.getMessage());
+        }
+        return "redirect:/settings";
     }
 
     @PostMapping("/settings/ics/regenerate")

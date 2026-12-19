@@ -160,6 +160,8 @@ aside > .button { display: block; text-align: center; margin-bottom: 16px; }
 .admin-users li.disabled > span:first-child { opacity: .6; }
 .admin-users .row-actions { flex-wrap: wrap; }
 .admin-users .row-actions form { display: flex; gap: 6px; align-items: center; }
+.password-form { display: grid; gap: 12px; max-width: 360px; margin-bottom: 8px; }
+.password-form input { padding: 8px; font-size: 15px; width: 100%; box-sizing: border-box; }
 .edit-dialog { border: 1px solid #8886; border-radius: 12px; padding: 20px; width: min(420px, calc(100vw - 32px)); background: Canvas; color: CanvasText; }
 .edit-dialog::backdrop { background: #0006; }
 .admin-users .row-actions .edit-dialog form { display: block; }

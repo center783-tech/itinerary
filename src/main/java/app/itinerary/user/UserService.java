@@ -113,6 +113,28 @@ public class UserService {
         return user.getIcsToken();
     }
 
+    /**
+     * 使用者自己改密碼:一定要先答對舊密碼(管理員在後台重設則不需要舊密碼,見 AccountAdminService)。
+     * 只用 Google 登入的帳號沒有密碼,沒有舊密碼可比對,所以不能自己設定,要請管理員重設。
+     *
+     * @throws IllegalArgumentException 舊密碼不對、新密碼不合規定、或帳號沒有密碼
+     */
+    @Transactional
+    public void changePassword(Long userId, String oldPassword, String newPassword) {
+        AppUser user = users.findById(userId).orElseThrow();
+        if (user.getPasswordHash() == null) {
+            throw new IllegalArgumentException("這個帳號只用 Google 登入,沒有密碼可以更改;需要密碼請找管理員設定");
+        }
+        if (oldPassword == null || !passwordEncoder.matches(oldPassword, user.getPasswordHash())) {
+            throw new IllegalArgumentException("目前的密碼不正確");
+        }
+        String checked = AccountAdminService.checkedPassword(newPassword);
+        if (checked.equals(oldPassword)) {
+            throw new IllegalArgumentException("新密碼不能和目前的密碼一樣");
+        }
+        user.setPasswordHash(passwordEncoder.encode(checked));
+    }
+
     /** 提醒時間可選的分鐘數;0 是不提醒。 */
     public static final List<Integer> REMINDER_CHOICES = List.of(0, 5, 10, 15, 30, 60, 120, 1440);
 

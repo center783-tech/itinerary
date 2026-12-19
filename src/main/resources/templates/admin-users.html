@@ -49,9 +49,11 @@
                     <!-- 編輯按鈕開啟彈出視窗(原生 dialog),在裡面修改 Email 或重設密碼 -->
                     <button type="button" class="link" onclick="this.nextElementSibling.showModal()">編輯</button>
                     <dialog class="edit-dialog">
-                        <form th:if="${u.role.name() != 'ADMIN'}" method="post" th:action="@{/admin/users/{id}/email(id=${u.id})}">
-                            <h3>編輯帳號</h3>
-                            <p class="muted" th:text="${u.displayName}">名稱</p>
+                        <h3>編輯帳號</h3>
+                        <p class="muted" th:text="${u.displayName}">名稱</p>
+                        <form th:if="${u.role.name() != 'ADMIN'}" method="post" th:action="@{/admin/users/{id}/email(id=${u.id})}"
+                              th:attr="data-confirm='確定要把 ' + ${u.displayName} + ' 的 Email 改掉嗎?對方之後要用新的 Email 登入。'"
+                              onsubmit="return window.confirm(this.dataset.confirm)">
                             <label>Email
                                 <input type="email" name="email" required maxlength="255" th:value="${u.email}">
                             </label>
@@ -59,10 +61,16 @@
                                 <button type="submit">儲存 Email</button>
                             </div>
                         </form>
-                        <form method="post" th:action="@{/admin/users/{id}/password(id=${u.id})}">
+                        <form method="post" th:action="@{/admin/users/{id}/password(id=${u.id})}" class="password-form"
+                              onsubmit="var f=this.elements; f.passwordConfirm.setCustomValidity(f.password.value === f.passwordConfirm.value ? '' : '兩次輸入的密碼不一致'); if (!this.reportValidity()) { return false; } return window.confirm('確定要重設這個帳號的密碼嗎?')">
                             <label><span th:text="'重設密碼(至少 ' + ${minPassword} + ' 個字)'">重設密碼</span>
                                 <input type="password" name="password" required th:minlength="${minPassword}"
                                        autocomplete="new-password" placeholder="新密碼">
+                            </label>
+                            <label>確認新密碼
+                                <input type="password" name="passwordConfirm" required th:minlength="${minPassword}"
+                                       autocomplete="new-password" placeholder="再輸入一次新密碼"
+                                       oninput="this.setCustomValidity('')">
                             </label>
                             <div class="actions">
                                 <button type="submit">重設密碼</button>
