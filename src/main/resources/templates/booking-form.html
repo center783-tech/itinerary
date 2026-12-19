@@ -25,6 +25,9 @@
         <label>說明(可留空)
             <textarea th:field="*{description}" rows="3" maxlength="2000"></textarea>
         </label>
+        <label>地點(可留空)
+            <input type="text" th:field="*{location}" maxlength="200" placeholder="例如:台北市信義區… 或 線上會議連結">
+        </label>
         <label th:if="${isOwner}">預約會建立在哪個行事曆
             <select th:field="*{calendarId}">
                 <option th:each="m : ${calendars}" th:value="${m.calendar.id}" th:text="${m.calendar.name}">行事曆</option>

@@ -281,6 +281,28 @@ class SharingBookingFlowTest {
         mvc.perform(get(bookedUrl + "/panel").session(outsider)).andExpect(status().isNotFound());
         mvc.perform(get(bookedUrl + "/panel")).andExpect(redirectedUrl("/login"));
 
+        // 視窗裡的說明可以編輯:預約者與預約頁主人都能改,存好後視窗內容更新、
+        // 行事曆上預約活動的說明欄一起更新;太長會留在視窗顯示錯誤;外人 404。
+        mvc.perform(post(bookedUrl + "/note").session(guest).with(csrf()).param("note", "想多聊聊網站"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("想多聊聊網站")))
+                .andExpect(content().string(containsString("已儲存")))
+                .andExpect(content().string(not(containsString("<html"))));
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get(bookedUrl + "/panel").session(owner)))
+                .contains("想多聊聊網站");
+        String noteEventId = find(body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString())),
+                "/events/(\\d+)\"");
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/events/" + noteEventId).session(owner)))
+                .contains("備註:想多聊聊網站");
+        mvc.perform(post(bookedUrl + "/note").session(owner).with(csrf()).param("note", "主人補充"))
+                .andExpect(content().string(containsString("主人補充")));
+        mvc.perform(post(bookedUrl + "/note").session(guest).with(csrf()).param("note", "字".repeat(1001)))
+                .andExpect(content().string(containsString("說明最多 1000 字")));
+        mvc.perform(post(bookedUrl + "/note").session(outsider).with(csrf()).param("note", "亂改"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post(bookedUrl + "/note").session(guest).with(csrf()).param("note", ""))
+                .andExpect(content().string(not(containsString("備註"))));
+
         // 預約取消後,兩個項目都消失。
         mvc.perform(post(bookedUrl + "/cancel").session(guest).with(csrf())).andExpect(status().isOk());
         mvc.perform(get("/").session(guest).param("view", "day").param("date", TOMORROW.toString()))

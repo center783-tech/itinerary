@@ -79,6 +79,7 @@ public class BookingPageForm {
     private Long calendarId;
     private String title;
     private String description;
+    private String location;
     private int noticeHours = 12;
     private int daysAhead = 30;
     private int perUserLimit = BookingService.PageCommand.DEFAULT_PER_USER_LIMIT;
@@ -109,6 +110,7 @@ public class BookingPageForm {
         form.calendarId = page.getCalendar().getId();
         form.title = page.getTitle();
         form.description = page.getDescription();
+        form.location = page.getLocation();
         form.noticeHours = page.getNoticeHours();
         form.daysAhead = page.getDaysAhead();
         form.perUserLimit = page.getPerUserLimit();
@@ -250,7 +252,7 @@ public class BookingPageForm {
             }
         }
         return new BookingService.PageCommand(calendarId, title, description,
-                noticeHours, daysAhead, enabled, windows, perUserLimit, mode, dateWindows);
+                noticeHours, daysAhead, enabled, windows, perUserLimit, mode, dateWindows, location);
     }
 
     public static String dayName(int dayOfWeek) {
@@ -263,6 +265,8 @@ public class BookingPageForm {
     public void setTitle(String title) { this.title = title; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public String getLocation() { return location; }
+    public void setLocation(String location) { this.location = location; }
     public int getNoticeHours() { return noticeHours; }
     public void setNoticeHours(int noticeHours) { this.noticeHours = noticeHours; }
     public int getDaysAhead() { return daysAhead; }

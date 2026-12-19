@@ -2,7 +2,8 @@
 <html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{layout :: head(${eventId == null} ? '新增活動' : '活動')}"></head>
 <body>
-<main class="card wide">
+<main class="card wide event-page">
+<div class="event-body" th:fragment="eventForm" th:attr="data-min-date=${eventId == null} ? ${minDate} : null,data-min-time=${eventId == null} ? ${minTime} : null">
     <h1 th:text="${eventId == null} ? '新增活動' : (${readOnly} ? '活動內容' : '編輯活動')">新增活動</h1>
 
     <form method="post" th:object="${form}"
@@ -24,30 +25,41 @@
 
             <label class="inline"><input type="checkbox" th:field="*{allDay}" id="allDay"> 全天</label>
 
-            <div class="when">
-                <label>開始日期 <input type="date" th:field="*{startDate}" th:attr="min=${minDate}" required></label>
-                <label class="timed">開始時間 <input type="time" th:field="*{startTime}"></label>
-                <label>結束日期 <input type="date" th:field="*{endDate}" required></label>
-                <label class="timed">結束時間 <input type="time" th:field="*{endTime}"></label>
+            <!-- 開始、結束各佔一行:日期與時間排在一起 -->
+            <div class="when-row">
+                <span class="when-label">開始</span>
+                <input type="date" th:field="*{startDate}" th:attr="min=${minDate},aria-label='開始日期'" required>
+                <input type="time" class="timed" th:field="*{startTime}" aria-label="開始時間">
+            </div>
+            <div class="when-row">
+                <span class="when-label">結束</span>
+                <input type="date" th:field="*{endDate}" aria-label="結束日期" required>
+                <input type="time" class="timed" th:field="*{endTime}" aria-label="結束時間">
             </div>
             <span class="error" th:if="${#fields.hasErrors('startDate')}" th:errors="*{startDate}"></span>
             <span class="error" th:if="${#fields.hasErrors('endDate')}" th:errors="*{endDate}"></span>
 
-            <div class="when">
-                <label>重複
-                    <select th:field="*{freq}">
-                        <option th:each="f : ${freqs}" th:value="${f}" th:text="${f.label}">不重複</option>
-                    </select>
-                </label>
-                <label>每隔 <input type="number" th:field="*{interval}" min="1" max="99"></label>
-                <label>重複到(可留空) <input type="date" th:field="*{until}"></label>
-            </div>
+            <!-- 重複設定預設收起來(唯讀檢視完全不顯示);已經是重複活動或這裡有錯誤時自動展開。
+                 收起來的欄位仍會一起送出,所以不會改到重複規則。 -->
+            <details class="repeat-box" th:if="${!readOnly}"
+                     th:attr="open=${form.freq.name() != 'NONE' or #fields.hasErrors('interval') or #fields.hasErrors('until')} ? 'open' : null">
+                <summary>重複…</summary>
+                <div class="when">
+                    <label>重複
+                        <select th:field="*{freq}">
+                            <option th:each="f : ${freqs}" th:value="${f}" th:text="${f.label}">不重複</option>
+                        </select>
+                    </label>
+                    <label>每隔 <input type="number" th:field="*{interval}" min="1" max="99"></label>
+                    <label>重複到(可留空) <input type="date" th:field="*{until}"></label>
+                </div>
+            </details>
 
             <label>地點
                 <input type="text" th:field="*{location}" maxlength="200">
             </label>
             <label>說明
-                <textarea th:field="*{description}" rows="4" maxlength="5000"></textarea>
+                <textarea th:field="*{description}" rows="3" maxlength="5000"></textarea>
             </label>
         </fieldset>
 
@@ -64,10 +76,12 @@
         <input type="hidden" name="date" th:value="${form.startDate}">
         <button type="submit" class="link">刪除活動</button>
     </form>
-    <p class="muted" th:if="${eventId != null and !readOnly}">重複活動的修改與刪除會套用到整個系列。</p>
     <p class="muted" th:if="${bookingEvent}">這是預約產生的活動,只能查看。要取消請到「預約頁」,取消預約後這個活動會一起刪除。</p>
+</div>
 </main>
+<script th:src="@{/js/event-form.js}"></script>
 <script>
+    initEventForm(document);
     (function () {
         var box = document.getElementById('allDay');
         function sync() {

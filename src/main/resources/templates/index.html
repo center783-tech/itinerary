@@ -114,6 +114,93 @@
         <button type="button" class="ghost" onclick="this.closest('dialog').close()">關閉</button>
     </div>
 </dialog>
+<script th:src="@{/js/event-form.js}"></script>
+<!-- 新增、查看、修改活動都用這個視窗,不換頁 -->
+<dialog id="event-dialog" class="event-dialog">
+    <div id="event-dialog-body" aria-live="polite">載入中…</div>
+</dialog>
+<script>
+    (function () {
+        var dialog = document.getElementById('event-dialog');
+        var body = document.getElementById('event-dialog-body');
+        var HEADERS = { 'X-Dialog': '1' };
+
+        // 「全天」勾選時隱藏時間欄(視窗裡的內容是後來才放進來的,所以用事件代理)。
+        function syncAllDay() {
+            var box = body.querySelector('#allDay');
+            if (!box) {
+                return;
+            }
+            body.querySelectorAll('.timed').forEach(function (el) {
+                el.style.display = box.checked ? 'none' : '';
+            });
+        }
+        function show(html) {
+            body.innerHTML = html;
+            syncAllDay();
+            initEventForm(body);
+        }
+
+        // 活動連結(/events/數字、/events/new)改開視窗;按住 Ctrl/Shift/中鍵仍開新頁。
+        document.addEventListener('click', function (event) {
+            var link = event.target.closest('a[href^="/events/"]');
+            if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
+                return;
+            }
+            event.preventDefault();
+            body.textContent = '載入中…';
+            dialog.showModal();
+            fetch(link.getAttribute('href'), { headers: HEADERS, credentials: 'same-origin' })
+                .then(function (res) {
+                    if (!res.ok) {
+                        throw new Error(res.status);
+                    }
+                    return res.text();
+                })
+                .then(show)
+                .catch(function () {
+                    body.textContent = '讀取失敗,請關閉後再試一次(按 Esc)。';
+                });
+        });
+        body.addEventListener('change', function (event) {
+            if (event.target.id === 'allDay') {
+                syncAllDay();
+            }
+        });
+        // 表單裡的「取消」「返回」只是關掉視窗。
+        body.addEventListener('click', function (event) {
+            if (event.target.closest('a.button.ghost')) {
+                event.preventDefault();
+                dialog.close();
+            }
+        });
+        // 儲存、刪除:背景送出。成功時伺服器會轉址(res.redirected),重新整理目前的日曆;
+        // 驗證失敗時伺服器回傳帶錯誤訊息的表單,直接換掉視窗內容。
+        body.addEventListener('submit', function (event) {
+            var form = event.target.closest('form');
+            // 刪除按鈕的確認視窗按了取消時,事件已被擋下,不要再送出。
+            if (!form || event.defaultPrevented) {
+                return;
+            }
+            event.preventDefault();
+            fetch(form.getAttribute('action'), {
+                method: 'POST', headers: HEADERS, credentials: 'same-origin',
+                body: new URLSearchParams(new FormData(form))
+            }).then(function (res) {
+                if (res.redirected) {
+                    window.location.reload();
+                    return null;
+                }
+                if (!res.ok) {
+                    throw new Error(res.status);
+                }
+                return res.text().then(show);
+            }).catch(function () {
+                body.insertAdjacentText('beforeend', '送出失敗,請重新整理後再試一次。');
+            });
+        });
+    })();
+</script>
 <script>
     (function () {
         var dialog = document.getElementById('booking-dialog');
@@ -139,6 +226,27 @@
                 })
                 .catch(function () {
                     body.textContent = '讀取失敗,請關閉後再試一次。';
+                });
+        });
+        // 儲存說明:背景送出,回來的是更新後的視窗內容(有「已儲存」或錯誤訊息)。
+        body.addEventListener('submit', function (event) {
+            var form = event.target.closest('form.panel-note');
+            if (!form) {
+                return;
+            }
+            event.preventDefault();
+            fetch(form.getAttribute('action'), { method: 'POST', body: new URLSearchParams(new FormData(form)), credentials: 'same-origin' })
+                .then(function (res) {
+                    if (!res.ok) {
+                        throw new Error(res.status);
+                    }
+                    return res.text();
+                })
+                .then(function (html) {
+                    body.innerHTML = html;
+                })
+                .catch(function () {
+                    body.insertAdjacentText('beforeend', '儲存失敗,請關閉後再試一次。');
                 });
         });
         // 取消預約:確認後在背景送出,成功就重新整理日曆(這筆預約的兩個項目都會消失)。

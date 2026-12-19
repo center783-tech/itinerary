@@ -96,7 +96,16 @@ public class BookingService {
     /** 預約頁主人在表單填的設定。 */
     public record PageCommand(Long calendarId, String title, String description,
                               int noticeHours, int daysAhead, boolean enabled, List<BookingWindow> windows,
-                              int perUserLimit, ScheduleMode mode, List<BookingDateWindow> dateWindows) {
+                              int perUserLimit, ScheduleMode mode, List<BookingDateWindow> dateWindows,
+                              String location) {
+
+        /** 沒有地點的版本(地點留空)。 */
+        public PageCommand(Long calendarId, String title, String description,
+                           int noticeHours, int daysAhead, boolean enabled, List<BookingWindow> windows,
+                           int perUserLimit, ScheduleMode mode, List<BookingDateWindow> dateWindows) {
+            this(calendarId, title, description, noticeHours, daysAhead, enabled, windows, perUserLimit, mode,
+                    dateWindows, null);
+        }
 
         /** 沒特別指定時,每個帳號最多 {@value #DEFAULT_PER_USER_LIMIT} 筆尚未結束的預約。 */
         public static final int DEFAULT_PER_USER_LIMIT = 1;
@@ -305,7 +314,14 @@ public class BookingService {
             }
             page.setCalendar(editableCalendar(command.calendarId(), userId));
         }
+        String oldLocation = page.getLocation();
         apply(page, command);
+        // 地點改了:還沒發生的預約,行事曆上的活動地點一起更新(已經發生的不動)。
+        if (!java.util.Objects.equals(oldLocation, page.getLocation())) {
+            for (Booking booking : bookings.findUpcoming(pageId, clock.instant())) {
+                eventRows.findById(booking.getEventId()).ifPresent(e -> e.setLocation(page.getLocation()));
+            }
+        }
         return page;
     }
 
@@ -549,13 +565,11 @@ public class BookingService {
         // 不信任瀏覽器送來的時間:重新算一次可預約時段,開始時間必須真的在名單裡。
         Slot slot = findSlot(page, start, count).orElseThrow(SlotUnavailableException::new);
 
-        String description = "預約者:" + cleanName + "\nEmail:" + cleanEmail
-                + (count > 1 ? "\n預約點數:" + count : "")
-                + (cleanNote == null ? "" : "\n備註:" + cleanNote);
+        String description = describe(cleanName, cleanEmail, count, cleanNote);
         Event event;
         try {
             event = events.create(page.getOwner().getId(), new EventCommand(
-                    page.getCalendar().getId(), "預約:" + cleanName, description, null, false,
+                    page.getCalendar().getId(), "預約:" + cleanName, description, page.getLocation(), false,
                     slot.start().toLocalDate(), slot.start().toLocalTime(),
                     slot.end().toLocalDate(), slot.end().toLocalTime(),
                     RecurrenceFreq.NONE, 1, null));
@@ -573,6 +587,32 @@ public class BookingService {
         // 通知主人。事件只在交易成功提交後才會被處理(見 BookingPushNotifier),預約失敗回復就不會誤發。
         publisher.publishEvent(BookingChanged.of(BookingChanged.Kind.CREATED, saved));
         return saved;
+    }
+
+    /** 行事曆上預約活動的說明欄文字;預約成立與修改備註時都用它,兩邊才會一致。 */
+    private static String describe(String name, String email, int count, String note) {
+        return "預約者:" + name + "\nEmail:" + email
+                + (count > 1 ? "\n預約點數:" + count : "")
+                + (note == null ? "" : "\n備註:" + note);
+    }
+
+    /**
+     * 修改預約的說明(備註)。權限由呼叫端檢查(預約者本人、預約頁建立者或共用編輯者)。
+     * 同步更新行事曆上預約活動的說明欄,不然兩邊的內容會不一樣。
+     *
+     * @throws IllegalArgumentException 太長
+     */
+    @Transactional
+    public Booking updateNote(String token, String note) {
+        Booking booking = findByToken(token);
+        String clean = note == null || note.isBlank() ? null : note.trim();
+        if (clean != null && clean.length() > MAX_NOTE) {
+            throw new IllegalArgumentException("說明最多 " + MAX_NOTE + " 字");
+        }
+        booking.setNote(clean);
+        eventRows.findById(booking.getEventId()).ifPresent(e -> e.setDescription(
+                describe(booking.getBookerName(), booking.getBookerEmail(), booking.getSlotCount(), clean)));
+        return booking;
     }
 
     @Transactional(readOnly = true)
@@ -626,6 +666,11 @@ public class BookingService {
         validateWindows(weekly, mode == ScheduleMode.WEEKLY);
         validateDateWindows(dated, mode == ScheduleMode.DATES);
 
+        String location = c.location() == null ? "" : c.location().trim();
+        if (location.length() > 200) {
+            throw new IllegalArgumentException("地點最多 200 字");
+        }
+        page.setLocation(location.isEmpty() ? null : location);
         page.setTitle(title);
         page.setDescription(c.description() == null || c.description().isBlank() ? null : c.description().trim());
         page.setNoticeHours(c.noticeHours());

@@ -5,7 +5,17 @@
 <div th:fragment="panel" class="booking-panel">
     <h3 th:text="${page.title}">預約頁</h3>
     <p th:text="${#temporals.format(start, 'M 月 d 日 HH:mm')} + ' – ' + ${#temporals.format(end, 'HH:mm')}">時間</p>
+    <p class="muted" th:if="${page.location}" th:text="'地點:' + ${page.location}">地點</p>
     <p class="muted" th:text="${booking.bookerName}">預約者</p>
+    <form method="post" class="panel-note" th:action="@{/booked/{token}/note(token=${booking.cancelToken})}">
+        <label>說明
+            <textarea name="note" rows="3" maxlength="1000" placeholder="沒有說明,可以在這裡補充"
+                      th:text="${draft != null ? draft : booking.note}"></textarea>
+        </label>
+        <p class="error" th:if="${error}" th:text="${error}"></p>
+        <p class="notice" th:if="${saved}">已儲存</p>
+        <button type="submit">儲存說明</button>
+    </form>
     <form method="post" class="panel-cancel" th:action="@{/booked/{token}/cancel(token=${booking.cancelToken})}">
         <button type="submit" class="button-danger">取消預約</button>
     </form>

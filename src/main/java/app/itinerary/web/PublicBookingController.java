@@ -133,7 +133,26 @@ public class PublicBookingController {
     /** 日曆上點「預約的活動」時彈出視窗用的內容(只有 HTML 片段)。權限與預約完成頁相同。 */
     @GetMapping("/booked/{token}/panel")
     String panel(@PathVariable String token, @AuthenticationPrincipal ItineraryPrincipal me, Model model) {
-        Booking booking = visibleBooking(token, me);
+        return panelOf(visibleBooking(token, me), model);
+    }
+
+    /** 視窗裡修改預約的說明(備註)。存好後回傳更新後的視窗內容;太長等錯誤也留在視窗裡顯示。 */
+    @PostMapping("/booked/{token}/note")
+    String note(@PathVariable String token, @AuthenticationPrincipal ItineraryPrincipal me,
+                @RequestParam(defaultValue = "") String note, Model model) {
+        visibleBooking(token, me);
+        try {
+            Booking booking = bookings.updateNote(token, note);
+            model.addAttribute("saved", true);
+            return panelOf(booking, model);
+        } catch (IllegalArgumentException e) {
+            model.addAttribute("error", e.getMessage());
+            model.addAttribute("draft", note);
+            return panelOf(bookings.findByToken(token), model);
+        }
+    }
+
+    private String panelOf(Booking booking, Model model) {
         model.addAttribute("booking", booking);
         model.addAttribute("page", booking.getPage());
         model.addAttribute("start", ZonedDateTime.ofInstant(booking.getStartAt(), zone));

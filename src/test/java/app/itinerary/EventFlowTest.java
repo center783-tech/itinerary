@@ -1,6 +1,7 @@
 package app.itinerary;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -98,6 +99,49 @@ class EventFlowTest {
                         .param("endDate", DAY).param("endTime", "09:00"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("結束時間必須晚於開始時間")));
+    }
+
+    @Test
+    void dialogRequestsGetOnlyTheFormFragmentAndErrorsStayInTheDialog() throws Exception {
+        MockHttpSession session = signUpAndLogin("flow.dialog@example.com");
+        String calendarId = firstCalendarId(session);
+
+        // 日曆頁的彈出視窗帶 X-Dialog 標頭:只回表單片段(沒有整頁版面),一般請求仍是整頁。
+        String fragment = mvc.perform(get("/events/new").param("date", DAY).session(session).header("X-Dialog", "1"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(fragment).contains("新增活動").contains("name=\"title\"")
+                .doesNotContain("<html").doesNotContain("<script");
+        mvc.perform(get("/events/new").param("date", DAY).session(session))
+                .andExpect(content().string(containsString("<html")));
+
+        // 驗證失敗:不轉址,回傳帶錯誤訊息的片段,視窗原地顯示。
+        mvc.perform(post("/events").session(session).with(csrf()).header("X-Dialog", "1")
+                        .param("calendarId", calendarId).param("title", "")
+                        .param("startDate", DAY).param("endDate", DAY))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("請輸入標題")))
+                .andExpect(content().string(not(containsString("<html"))));
+        // 成功:照舊轉址(瀏覽器端據此重新整理日曆)。
+        mvc.perform(post("/events").session(session).with(csrf()).header("X-Dialog", "1")
+                        .param("calendarId", calendarId).param("title", "視窗新增").param("startDate", DAY)
+                        .param("endDate", DAY).param("startTime", "09:00").param("endTime", "10:00")
+                        .param("freq", "NONE").param("interval", "1"))
+                .andExpect(status().is3xxRedirection());
+    }
+
+    @Test
+    void newEventFormCarriesTheMinimumDateAndTimeButEditDoesNot() throws Exception {
+        MockHttpSession session = signUpAndLogin("flow.mintime@example.com");
+        String calendarId = firstCalendarId(session);
+        // 新增:給前端 JS 今天與現在(到分鐘)當下限,並載入限制用的 event-form.js;驗證失敗重新顯示也一樣。
+        String fresh = mvc.perform(get("/events/new").param("date", DAY).session(session))
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(fresh).containsPattern("data-min-date=\"\\d{4}-\\d{2}-\\d{2}\"")
+                .containsPattern("data-min-time=\"\\d{2}:\\d{2}\"").contains("/js/event-form.js");
+        String failed = mvc.perform(post("/events").session(session).with(csrf()).param("calendarId", calendarId)
+                        .param("title", "").param("startDate", DAY).param("endDate", DAY))
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(failed).containsPattern("data-min-time=\"\\d{2}:\\d{2}\"");
     }
 
     @Test

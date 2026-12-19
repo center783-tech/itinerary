@@ -89,6 +89,7 @@ public class Booking {
     public String getBookerName() { return bookerName; }
     public String getBookerEmail() { return bookerEmail; }
     public String getNote() { return note; }
+    public void setNote(String note) { this.note = note; }
     public int getSlotCount() { return slotCount; }
     public Long getBookerUserId() { return bookerUserId; }
     public void setBookerUserId(Long bookerUserId) { this.bookerUserId = bookerUserId; }

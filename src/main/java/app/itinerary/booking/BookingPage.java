@@ -51,6 +51,10 @@ public class BookingPage {
 
     private String description;
 
+    /** 見面或活動的地點,可留空。預約成立時會寫進行事曆活動的地點欄。 */
+    @Column(length = 200)
+    private String location;
+
     /** 至少要提前幾小時預約,避免對方臨時就跳出來。 */
     @Column(name = "notice_hours", nullable = false)
     private int noticeHours;
@@ -112,6 +116,8 @@ public class BookingPage {
     public void setTitle(String title) { this.title = title; }
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }
+    public String getLocation() { return location; }
+    public void setLocation(String location) { this.location = location; }
     public int getNoticeHours() { return noticeHours; }
     public void setNoticeHours(int noticeHours) { this.noticeHours = noticeHours; }
     public int getDaysAhead() { return daysAhead; }

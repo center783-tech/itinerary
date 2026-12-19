@@ -50,7 +50,6 @@ public class EventController {
         // Past days cannot be booked, so a click on one opens the form on today instead.
         LocalDate day = date == null || date.isBefore(now.toLocalDate()) ? now.toLocalDate() : date;
         EventForm form = EventForm.forNewEvent(calendars.getFirst().getCalendar().getId(), day, now);
-        model.addAttribute("minDate", now.toLocalDate());
         return page(model, form, calendars, null, false);
     }
 
@@ -104,7 +103,20 @@ public class EventController {
         model.addAttribute("eventId", eventId);
         model.addAttribute("readOnly", readOnly);
         model.addAttribute("freqs", RecurrenceFreq.values());
-        return "event";
+        if (eventId == null) {
+            // 新增活動不能選過去:給表單「今天」與「現在(到分鐘)」當下限(驗證失敗重新顯示時也要有)。
+            LocalDateTime now = LocalDateTime.now(clock.withZone(zone));
+            model.addAttribute("minDate", now.toLocalDate());
+            model.addAttribute("minTime", "%02d:%02d".formatted(now.getHour(), now.getMinute()));
+        }
+        // 日曆頁用彈出視窗開活動表單:請求帶 X-Dialog 標頭時只回傳表單片段(驗證失敗也是,讓視窗原地顯示錯誤)。
+        return isDialogRequest() ? "event :: eventForm" : "event";
+    }
+
+    private static boolean isDialogRequest() {
+        var attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        return attributes instanceof org.springframework.web.context.request.ServletRequestAttributes servlet
+                && servlet.getRequest().getHeader("X-Dialog") != null;
     }
 
     private static String backToCalendar(EventForm form) {

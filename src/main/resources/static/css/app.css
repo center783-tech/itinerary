@@ -169,7 +169,10 @@ aside > .button { display: block; text-align: center; margin-bottom: 16px; }
 .edit-dialog::backdrop { background: #0006; }
 .admin-users .row-actions .edit-dialog form { display: block; }
 .edit-dialog button.ghost { background: none; color: inherit; border: 1px solid #8886; }
-#booking-dialog { width: min(300px, calc(100vw - 32px)); padding: 16px; }
+#booking-dialog { width: min(340px, calc(100vw - 32px)); padding: 16px; }
+.booking-panel .panel-note { gap: 6px; margin-top: 8px; }
+.booking-panel .panel-note textarea { padding: 6px 8px; font-size: 14px; }
+.booking-panel .panel-note button { justify-self: start; padding: 6px 14px; font-size: 14px; }
 #booking-dialog .actions { margin-top: 8px; }
 .booking-panel h3 { font-size: 16px; }
 .booking-panel p { margin: 4px 0; font-size: 14px; }
@@ -181,4 +184,19 @@ aside > .button { display: block; text-align: center; margin-bottom: 16px; }
 .edit-dialog .close-row { margin-top: 12px; }
 .edit-dialog input[type=password], .edit-dialog input[type=email] { padding: 8px; font-size: 15px; width: 100%; box-sizing: border-box; }
 .edit-dialog .actions { display: flex; gap: 8px; justify-content: flex-end; }
-
+/* 活動頁:欄位小一點、開始與結束各一行(日期 + 時間),重複設定收在「重複…」裡 */
+.event-page { padding: 18px 22px; }
+.event-body form, .event-body fieldset { gap: 8px; }
+.event-body fieldset { display: grid; border: 0; padding: 0; margin: 0; min-width: 0; }
+.event-body input:not([type=checkbox]), .event-body select, .event-body textarea { padding: 6px 8px; font-size: 14px; }
+.event-body label { font-size: 13px; }
+.when-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.when-row .when-label { width: 2.5em; font-size: 13px; }
+.when-row input { width: auto; }
+.repeat-box summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.repeat-box .when { margin-top: 8px; }
+/* 日曆頁的活動彈出視窗(新增、查看、修改都在這裡,不換頁) */
+.event-dialog { border: 1px solid #8886; border-radius: 12px; padding: 18px 20px; width: min(460px, calc(100vw - 32px)); max-height: 90vh; overflow: auto; background: Canvas; color: CanvasText; }
+.event-dialog::backdrop { background: #0006; }
+.event-dialog h1 { font-size: 18px; margin: 0 0 10px; }
+.event-dialog form.danger { margin-top: 10px; }

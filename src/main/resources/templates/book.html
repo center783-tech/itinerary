@@ -10,6 +10,7 @@
         </div>
     </div>
     <p th:if="${page.description}" th:text="${page.description}" class="desc"></p>
+    <p th:if="${page.location}" class="muted" th:text="'地點:' + ${page.location}"></p>
     <p class="error" th:if="${error}" th:text="${error}"></p>
 
     <section class="my-bookings" th:if="${!mine.isEmpty()}">
