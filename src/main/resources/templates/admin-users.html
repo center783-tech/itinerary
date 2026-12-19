@@ -19,7 +19,7 @@
             </label>
             <label>層級
                 <select name="role">
-                    <option th:each="r : ${roles}" th:value="${r}" th:text="${r.label}"
+                    <option th:each="r : ${roles}" th:if="${r.name() != 'ADMIN'}" th:value="${r}" th:text="${r.label}"
                             th:selected="${draftRole != null ? r == draftRole : r.name() == 'MEMBER'}">層級</option>
                 </select>
             </label>
@@ -42,7 +42,7 @@
                 <span class="row-actions">
                     <form th:if="${u.id != me.userId}" method="post" th:action="@{/admin/users/{id}/role(id=${u.id})}">
                         <select name="role" aria-label="層級">
-                            <option th:each="r : ${roles}" th:value="${r}" th:text="${r.label}" th:selected="${r == u.role}">層級</option>
+                            <option th:each="r : ${roles}" th:if="${r.name() != 'ADMIN' or u.role == r}" th:value="${r}" th:text="${r.label}" th:selected="${r == u.role}">層級</option>
                         </select>
                         <button type="submit" class="link">變更</button>
                     </form>

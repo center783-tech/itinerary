@@ -58,6 +58,9 @@ public class AccountAdminService {
         if (role == null) {
             throw new IllegalArgumentException("請選擇層級");
         }
+        if (role == UserRole.ADMIN) {
+            throw new IllegalArgumentException("新增帳號時不能選管理員,請先新增再變更層級");
+        }
         try {
             return userService.register(normalized, password, name, role);
         } catch (EmailAlreadyUsedException e) {
@@ -70,6 +73,9 @@ public class AccountAdminService {
         AppUser user = otherUser(adminId, userId, "不能變更自己的層級");
         if (role == null) {
             throw new IllegalArgumentException("請選擇層級");
+        }
+        if (role == UserRole.ADMIN && user.getRole() != UserRole.ADMIN) {
+            throw new IllegalArgumentException("不能在後台設定管理員,管理員只能用 SQL 建立");
         }
         user.setRole(role);
     }

@@ -83,6 +83,13 @@ class AdminFlowTest {
                         .param("email", "admin.a2.short@example.com").param("displayName", "短密碼")
                         .param("password", "short").param("role", "MEMBER"))
                 .andExpect(flash().attribute("error", containsString("密碼至少")));
+        // 新增帳號不能直接開管理員(表單沒有這個選項,伺服器也擋)
+        assertThat(body("/admin/users", admin).split("<h2>所有帳號</h2>")[0]).doesNotContain("value=\"ADMIN\"");
+        mvc.perform(post("/admin/users").session(admin).with(csrf())
+                        .param("email", "admin.a2.boss@example.com").param("displayName", "想當老大")
+                        .param("password", "member-pass").param("role", "ADMIN"))
+                .andExpect(flash().attribute("error", containsString("不能選管理員")));
+        assertThat(users.findByEmailIgnoreCase("admin.a2.boss@example.com")).isEmpty();
 
         MockHttpSession member = login("admin.a2.member@example.com", "member-pass");
         assertThat(body("/booking", member)).contains("不能建立預約頁").doesNotContain("/booking/new");
@@ -106,6 +113,11 @@ class AdminFlowTest {
         assertThat(created.getPasswordHash()).isNull();
         assertThat(created.getRole()).isEqualTo(UserRole.CREATOR);
         assertThat(body("/admin/users", admin)).contains("只用 Google");
+
+        // 伺服器不讓人在後台升成管理員(其他管理員那列仍會顯示他目前的層級)
+        mvc.perform(post("/admin/users/" + created.getId() + "/role").session(admin).with(csrf()).param("role", "ADMIN"))
+                .andExpect(flash().attribute("error", containsString("不能在後台設定管理員")));
+        assertThat(users.findById(created.getId()).orElseThrow().getRole()).isEqualTo(UserRole.CREATOR);
     }
 
     @Test
