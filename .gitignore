@@ -5,3 +5,6 @@ target/
 *.iml
 .vscode/
 .DS_Store
+
+# AI 助手的工作說明與進度紀錄，只留在本機
+AGENTS.md
