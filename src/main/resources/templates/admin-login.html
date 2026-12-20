@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('管理員登入')}"></head>
+<body>
+<main class="card">
+    <h1>管理員登入</h1>
+    <p class="notice" th:if="${param.logout}">你已登出。</p>
+    <p class="error" th:if="${param.error}">Email 或密碼不正確，或帳號已停用。</p>
+    <p class="error" th:if="${param.disabled}">你的帳號已被停用。</p>
+
+    <form method="post" th:action="@{/admin/login}">
+        <label>Email <input type="email" name="email" autocomplete="username" required autofocus></label>
+        <label>密碼 <input type="password" name="password" autocomplete="current-password" required></label>
+        <button type="submit">登入</button>
+    </form>
+
+    <p class="muted">這裡只給管理員使用。一般使用者請從<a th:href="@{/login}">一般登入頁</a>登入。</p>
+</main>
+</body>
+</html>

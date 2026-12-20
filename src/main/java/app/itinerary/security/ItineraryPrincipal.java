@@ -53,6 +53,10 @@ public class ItineraryPrincipal implements UserDetails, OidcUser {
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
+        // 管理員只有 ROLE_ADMIN,沒有 ROLE_USER:一般網站(日曆、預約)不讓管理員進,後台不讓一般使用者進。
+        if (isAdmin()) {
+            return List.of(new SimpleGrantedAuthority("ROLE_ADMIN"));
+        }
         return List.of(new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("ROLE_" + role.name()));
     }
 

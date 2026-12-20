@@ -15,6 +15,6 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(accountStatus).excludePathPatterns("/login", "/css/**", "/icons/**", "/js/**");
+        registry.addInterceptor(accountStatus).excludePathPatterns("/login", "/admin/login", "/css/**", "/icons/**", "/js/**");
     }
 }

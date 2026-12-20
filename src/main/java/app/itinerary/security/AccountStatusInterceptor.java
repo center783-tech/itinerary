@@ -25,13 +25,16 @@ public class AccountStatusInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth != null && auth.getPrincipal() instanceof ItineraryPrincipal me && !users.isActive(me.getUserId())) {
+        if (auth != null && auth.getPrincipal() instanceof ItineraryPrincipal me
+                && !users.isActive(me.getUserId())) {
             SecurityContextHolder.clearContext();
+            // 只拿掉這一邊的登入,同一瀏覽器上另一邊(管理員/一般使用者)的登入不受影響。
             HttpSession session = request.getSession(false);
             if (session != null) {
-                session.invalidate();
+                session.removeAttribute(me.isAdmin() ? SecurityConfig.ADMIN_CONTEXT_KEY : SecurityConfig.USER_CONTEXT_KEY);
             }
-            response.sendRedirect(request.getContextPath() + "/login?disabled");
+            String login = me.isAdmin() ? "/admin/login?disabled" : "/login?disabled";
+            response.sendRedirect(request.getContextPath() + login);
             return false;
         }
         return true;

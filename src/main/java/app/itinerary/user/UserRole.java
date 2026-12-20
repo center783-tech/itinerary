@@ -2,7 +2,7 @@ package app.itinerary.user;
 
 /** 帳號層級。存在 {@code app_user.role}。 */
 public enum UserRole {
-    /** 管理員:可以進後台新增帳號、設定層級、重設密碼、停用帳號;也能建立預約頁。 */
+    /** 管理員:只有獨立的後台(/admin):新增帳號、設定層級、重設密碼、停用帳號。沒有行事曆、預約頁,也不能用 Google 登入。 */
     ADMIN("管理員"),
     /** 建立者:可以建立預約頁。 */
     CREATOR("建立者"),
@@ -18,6 +18,6 @@ public enum UserRole {
     public String getLabel() { return label; }
 
     public boolean canCreateBookingPages() {
-        return this != MEMBER;
+        return this == CREATOR;
     }
 }

@@ -314,18 +314,24 @@ class BookingServiceTest {
     }
 
     @Test
-    void onlyCreatorsAndAdminsCanCreateBookingPages() {
+    void onlyCreatorsCanCreateBookingPages() {
         AppUser member = users.register("b23-member@example.com", "secret-pass", "一般");
         AppUser admin = users.register("b23-admin@example.com", "secret-pass", "管理員", UserRole.ADMIN);
+        AppUser creator = users.register("b23-creator@example.com", "secret-pass", "建立者", UserRole.CREATOR);
         List<BookingWindow> windows = List.of(new BookingWindow(2, LocalTime.of(9, 0), LocalTime.of(10, 0)));
         Long memberCalendar = calendars.calendarList(member.getId()).getFirst().getCalendar().getId();
-        Long adminCalendar = calendars.calendarList(admin.getId()).getFirst().getCalendar().getId();
+        Long creatorCalendar = calendars.calendarList(creator.getId()).getFirst().getCalendar().getId();
+        // 管理員沒有行事曆,也不能建立預約頁
+        assertThat(calendars.calendarList(admin.getId())).isEmpty();
+        assertThatThrownBy(() -> bookings.createPage(admin.getId(),
+                new PageCommand(memberCalendar, "不行", null, 2, 14, true, windows)))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
 
         assertThatThrownBy(() -> bookings.createPage(member.getId(),
                 new PageCommand(memberCalendar, "不行", null, 2, 14, true, windows)))
                 .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-        assertThat(bookings.createPage(admin.getId(),
-                new PageCommand(adminCalendar, "可以", null, 2, 14, true, windows)).getId()).isNotNull();
+        assertThat(bookings.createPage(creator.getId(),
+                new PageCommand(creatorCalendar, "可以", null, 2, 14, true, windows)).getId()).isNotNull();
     }
 
     @Test

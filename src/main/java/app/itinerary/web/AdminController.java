@@ -23,6 +23,17 @@ public class AdminController {
         this.admin = admin;
     }
 
+    /** 管理員專用登入頁:只有 Email + 密碼,沒有 Google 登入。 */
+    @GetMapping("/admin/login")
+    String login() {
+        return "admin-login";
+    }
+
+    @GetMapping("/admin")
+    String home() {
+        return "redirect:/admin/users";
+    }
+
     @GetMapping("/admin/users")
     String users(@AuthenticationPrincipal ItineraryPrincipal me, Model model) {
         model.addAttribute("me", me);

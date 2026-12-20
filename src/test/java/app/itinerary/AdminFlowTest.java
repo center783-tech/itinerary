@@ -31,17 +31,25 @@ class AdminFlowTest {
     @Autowired MockMvc mvc;
     @Autowired UserService accountService;
     @Autowired AppUserRepository users;
+    @Autowired app.itinerary.calendar.CalendarRepository calendarRepository;
 
     private MockHttpSession login(String email, String password) throws Exception {
-        MvcResult result = mvc.perform(post("/login").with(csrf()).param("email", email).param("password", password))
+        return login("/login", "/", email, password);
+    }
+
+    private MockHttpSession login(String url, String expectedRedirect, String email, String password) throws Exception {
+        MvcResult result = mvc.perform(post(url).with(csrf()).param("email", email).param("password", password))
                 .andReturn();
-        assertThat(result.getResponse().getRedirectedUrl()).as("登入 " + email).isEqualTo("/");
+        assertThat(result.getResponse().getRedirectedUrl()).as("登入 " + email).isEqualTo(expectedRedirect);
         return (MockHttpSession) result.getRequest().getSession(false);
     }
 
+    /** 管理員從獨立的 /admin/login 登入,其他層級從 /login 登入。 */
     private MockHttpSession account(String email, String name, UserRole role) throws Exception {
         TestAccounts.create(accountService, email, name, role);
-        return login(email, "correct-horse");
+        return role == UserRole.ADMIN
+                ? login("/admin/login", "/admin/users", email, "correct-horse")
+                : login(email, "correct-horse");
     }
 
     private Long idOf(String email) {
@@ -58,13 +66,75 @@ class AdminFlowTest {
         MockHttpSession creator = account("admin.a1.creator@example.com", "建立者一", UserRole.CREATOR);
 
         assertThat(body("/admin/users", admin)).contains("帳號管理").contains("admin.a1.creator@example.com");
-        assertThat(body("/", admin)).contains("href=\"/admin/users\"");
-        mvc.perform(get("/admin/users").session(creator)).andExpect(status().isNotFound());
+        // 一般使用者的登入在後台等於沒登入,會被帶去管理員登入頁
+        mvc.perform(get("/admin/users").session(creator)).andExpect(redirectedUrl("/admin/login"));
         mvc.perform(post("/admin/users").session(creator).with(csrf())
                         .param("email", "sneaky@example.com").param("displayName", "偷建").param("role", "ADMIN"))
-                .andExpect(status().isNotFound());
+                .andExpect(redirectedUrl("/admin/login"));
         assertThat(body("/", creator)).doesNotContain("/admin/users");
         assertThat(users.findByEmailIgnoreCase("sneaky@example.com")).isEmpty();
+    }
+
+    @Test
+    void adminHasItsOwnLoginAndNoCalendarSite() throws Exception {
+        TestAccounts.create(accountService, "admin.a9@example.com", "管理員九", UserRole.ADMIN);
+        TestAccounts.create(accountService, "admin.a9.user@example.com", "一般九", UserRole.MEMBER);
+        Long adminId = idOf("admin.a9@example.com");
+
+        // 管理員不能從一般登入頁登入,一般使用者也不能從管理員登入頁登入
+        mvc.perform(post("/login").with(csrf()).param("email", "admin.a9@example.com").param("password", "correct-horse"))
+                .andExpect(redirectedUrl("/login?error"));
+        mvc.perform(post("/admin/login").with(csrf()).param("email", "admin.a9.user@example.com")
+                .param("password", "correct-horse")).andExpect(redirectedUrl("/admin/login?error"));
+        mvc.perform(post("/admin/login").with(csrf()).param("email", "admin.a9@example.com").param("password", "wrong-pass"))
+                .andExpect(redirectedUrl("/admin/login?error"));
+
+        // 管理員登入頁沒有 Google 登入
+        assertThat(mvc.perform(get("/admin/login")).andReturn().getResponse().getContentAsString())
+                .contains("管理員登入").doesNotContain("Google");
+        // 沒登入開後台,導到管理員登入頁
+        mvc.perform(get("/admin/users")).andExpect(redirectedUrl("/admin/login"));
+
+        MockHttpSession admin = login("/admin/login", "/admin/users", "admin.a9@example.com", "correct-horse");
+        assertThat(body("/admin/users", admin)).contains("action=\"/admin/logout\"")
+                .doesNotContain("/calendars").doesNotContain("/booking");
+        // 管理員的登入在一般網站等於沒登入:用不了日曆、預約、設定
+        for (String url : new String[] {"/", "/calendars", "/booking", "/settings"}) {
+            mvc.perform(get(url).session(admin)).andExpect(redirectedUrl("/login"));
+        }
+        // 管理員沒有個人行事曆
+        assertThat(calendarRepository.existsByOwnerIdAndPersonalTrue(adminId)).isFalse();
+
+        mvc.perform(post("/admin/logout").session(admin).with(csrf())).andExpect(redirectedUrl("/admin/login?logout"));
+        mvc.perform(get("/admin/users").session(admin)).andExpect(redirectedUrl("/admin/login"));
+    }
+
+    @Test
+    void adminAndUserCanBeSignedInInTheSameBrowserAtOnce() throws Exception {
+        TestAccounts.create(accountService, "admin.a10@example.com", "管理員十", UserRole.ADMIN);
+        TestAccounts.create(accountService, "admin.a10.user@example.com", "一般十", UserRole.MEMBER);
+
+        // 同一個 session(同一個瀏覽器)先登入一般使用者,再登入管理員
+        MockHttpSession session = login("admin.a10.user@example.com", "correct-horse");
+        MvcResult result = mvc.perform(post("/admin/login").session(session).with(csrf())
+                .param("email", "admin.a10@example.com").param("password", "correct-horse")).andReturn();
+        assertThat(result.getResponse().getRedirectedUrl()).isEqualTo("/admin/users");
+        MockHttpSession both = (MockHttpSession) result.getRequest().getSession(false);
+
+        assertThat(body("/", both)).contains("一般十");
+        assertThat(body("/admin/users", both)).contains("管理員十");
+
+        // 各自登出只登出自己那一邊
+        mvc.perform(post("/admin/logout").session(both).with(csrf())).andExpect(redirectedUrl("/admin/login?logout"));
+        mvc.perform(get("/admin/users").session(both)).andExpect(redirectedUrl("/admin/login"));
+        assertThat(body("/", both)).contains("一般十");
+
+        MockHttpSession again = (MockHttpSession) mvc.perform(post("/admin/login").session(both).with(csrf())
+                .param("email", "admin.a10@example.com").param("password", "correct-horse"))
+                .andReturn().getRequest().getSession(false);
+        mvc.perform(post("/logout").session(again).with(csrf())).andExpect(redirectedUrl("/login?logout"));
+        mvc.perform(get("/").session(again)).andExpect(redirectedUrl("/login"));
+        assertThat(body("/admin/users", again)).contains("管理員十");
     }
 
     @Test
@@ -190,7 +260,7 @@ class AdminFlowTest {
 
         MockHttpSession member = login("admin.a7.taken@example.com", "correct-horse");
         mvc.perform(post("/admin/users/" + id + "/email").session(member).with(csrf()).param("email", "hijack@example.com"))
-                .andExpect(status().isNotFound());
+                .andExpect(redirectedUrl("/admin/login"));
     }
 
     @Test

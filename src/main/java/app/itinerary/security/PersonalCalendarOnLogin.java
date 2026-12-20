@@ -17,7 +17,7 @@ class PersonalCalendarOnLogin {
 
     @EventListener
     void onLogin(AuthenticationSuccessEvent event) {
-        if (event.getAuthentication().getPrincipal() instanceof ItineraryPrincipal principal) {
+        if (event.getAuthentication().getPrincipal() instanceof ItineraryPrincipal principal && !principal.isAdmin()) {
             userService.ensurePersonalCalendar(principal.getUserId());
         }
     }

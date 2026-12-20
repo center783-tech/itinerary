@@ -42,7 +42,9 @@ public class UserService {
         user.setPasswordHash(rawPassword == null ? null : passwordEncoder.encode(rawPassword));
         user.setRole(role);
         users.save(user);
-        calendars.createPersonalCalendar(user);
+        if (role != UserRole.ADMIN) {
+            calendars.createPersonalCalendar(user);
+        }
         return user;
     }
 
@@ -71,7 +73,8 @@ public class UserService {
     }
 
     private static AppUser enabledOrReject(AppUser user) {
-        if (!user.isEnabled()) {
+        // 管理員只能從 /admin/login 用密碼登入,不能走 Google。
+        if (!user.isEnabled() || user.getRole() == UserRole.ADMIN) {
             throw new AccountNotProvisionedException(user.getEmail());
         }
         return user;
@@ -92,7 +95,7 @@ public class UserService {
     /** 登入成功時呼叫:管理者用 SQL 新增的帳號還沒有個人行事曆,第一次登入時補建。 */
     @Transactional
     public void ensurePersonalCalendar(Long userId) {
-        users.findById(userId).ifPresent(calendars::ensurePersonalCalendar);
+        users.findById(userId).filter(u -> u.getRole() != UserRole.ADMIN).ifPresent(calendars::ensurePersonalCalendar);
     }
 
     /** ICS 訂閱連結的代號;第一次用到時才產生。 */
