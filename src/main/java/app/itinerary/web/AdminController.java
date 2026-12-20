@@ -4,6 +4,7 @@ import app.itinerary.security.ItineraryPrincipal;
 import app.itinerary.user.AccountAdminService;
 import app.itinerary.user.AppUser;
 import app.itinerary.user.UserRole;
+import app.itinerary.user.UserService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -18,9 +19,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 public class AdminController {
 
     private final AccountAdminService admin;
+    private final UserService users;
 
-    public AdminController(AccountAdminService admin) {
+    public AdminController(AccountAdminService admin, UserService users) {
         this.admin = admin;
+        this.users = users;
     }
 
     /** 管理員專用登入頁:只有 Email + 密碼,沒有 Google 登入。 */
@@ -55,6 +58,19 @@ public class AdminController {
             redirect.addFlashAttribute("draftEmail", email);
             redirect.addFlashAttribute("draftName", displayName);
             redirect.addFlashAttribute("draftRole", role);
+        }
+        return "redirect:/admin/users";
+    }
+
+    /** 管理員自己的介面顏色(管理員沒有 /settings 頁)。 */
+    @PostMapping("/admin/theme")
+    String theme(@AuthenticationPrincipal ItineraryPrincipal me, @RequestParam(required = false) String accent,
+                 @RequestParam String mode, RedirectAttributes redirect) {
+        try {
+            users.updateTheme(me.getUserId(), accent, mode);
+            redirect.addFlashAttribute("message", "已儲存介面顏色");
+        } catch (IllegalArgumentException e) {
+            redirect.addFlashAttribute("error", e.getMessage());
         }
         return "redirect:/admin/users";
     }

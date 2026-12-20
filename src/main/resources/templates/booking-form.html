@@ -13,7 +13,10 @@
 
     <div th:if="${page != null and page.enabled}">
         <p class="muted">分享這個連結給想預約的人:</p>
-        <p><a th:href="@{/book/{slug}(slug=${page.slug})}" th:text="${baseUrl} + '/book/' + ${page.slug}">連結</a></p>
+        <p class="copy-row">
+            <a th:href="@{/book/{slug}(slug=${page.slug})}" th:text="${baseUrl} + '/book/' + ${page.slug}">連結</a>
+            <button type="button" class="copy-button" th:attr="data-copy=${baseUrl} + '/book/' + ${page.slug}">複製</button>
+        </p>
     </div>
 
     <form method="post" th:object="${form}" th:action="${page == null} ? @{/booking} : @{/booking/{id}(id=${page.id})}">
@@ -375,5 +378,6 @@
         syncMode();
     })();
 </script>
+<script th:src="@{/js/copy.js}"></script>
 </body>
 </html>

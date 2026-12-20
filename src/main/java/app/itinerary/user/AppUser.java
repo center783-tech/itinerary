@@ -45,6 +45,14 @@ public class AppUser {
     @Column(name = "reminder_minutes", nullable = false)
     private int reminderMinutes = 10;
 
+    /** 介面主題色(#rrggbb);null 代表預設。 */
+    @Column(name = "theme_accent", length = 7)
+    private String themeAccent;
+
+    /** 明暗模式:system / light / dark。 */
+    @Column(name = "theme_mode", nullable = false, length = 6)
+    private String themeMode = "system";
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 10)
     private UserRole role = UserRole.MEMBER;
@@ -81,6 +89,12 @@ public class AppUser {
     public void setIcsToken(String icsToken) { this.icsToken = icsToken; }
     public int getReminderMinutes() { return reminderMinutes; }
     public void setReminderMinutes(int reminderMinutes) { this.reminderMinutes = reminderMinutes; }
+    public String getThemeAccent() { return themeAccent; }
+    public String getThemeMode() { return themeMode; }
+    public void setTheme(Theme theme) {
+        this.themeAccent = theme.accent();
+        this.themeMode = theme.mode();
+    }
     public UserRole getRole() { return role; }
     public void setRole(UserRole role) { this.role = role; }
     public boolean isEnabled() { return enabled; }

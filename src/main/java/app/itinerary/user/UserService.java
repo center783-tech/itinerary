@@ -138,6 +138,20 @@ public class UserService {
         user.setPasswordHash(passwordEncoder.encode(checked));
     }
 
+    @Transactional(readOnly = true)
+    public Theme theme(Long userId) {
+        return users.findById(userId)
+                .map(u -> new Theme(u.getThemeAccent(), u.getThemeMode()))
+                .orElse(Theme.DEFAULT);
+    }
+
+    /** @throws IllegalArgumentException 顏色或模式不合法(不信任表單送來的值) */
+    @Transactional
+    public void updateTheme(Long userId, String accent, String mode) {
+        Theme theme = Theme.of(accent, mode);
+        users.findById(userId).orElseThrow().setTheme(theme);
+    }
+
     /** 提醒時間可選的分鐘數;0 是不提醒。 */
     public static final List<Integer> REMINDER_CHOICES = List.of(0, 5, 10, 15, 30, 60, 120, 1440);
 

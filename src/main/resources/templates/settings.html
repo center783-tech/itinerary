@@ -7,6 +7,14 @@
     <h1>手機與提醒</h1>
 
     <section>
+        <h2>介面顏色</h2>
+        <p class="notice" th:if="${param.themeSaved}">已儲存。</p>
+        <p class="error" th:if="${param.themeError}">顏色或模式不正確。</p>
+        <form th:replace="~{theme :: themeForm('/settings/theme')}"></form>
+        <p class="muted">只影響你自己看到的畫面,換裝置登入也會套用。行事曆本身的顏色在「行事曆」頁設定。</p>
+    </section>
+
+    <section>
         <h2>變更密碼</h2>
         <p class="notice" th:if="${passwordSaved}" th:text="${passwordSaved}"></p>
         <p class="error" th:if="${passwordError}" th:text="${passwordError}"></p>

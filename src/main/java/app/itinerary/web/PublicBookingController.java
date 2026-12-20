@@ -68,9 +68,23 @@ public class PublicBookingController {
         model.addAttribute("limitReached", limitReached);
         // 已達上限就不列時段,避免挑了才被拒絕。
         model.addAttribute("days", limitReached ? List.of() : bookings.daysWithSlots(page, start, DAYS_PER_PAGE, 1));
-        // 上一頁最多退到今天;下一頁只有在還有可預約日期時才出現。
-        model.addAttribute("prev", start.isAfter(today) ? start.minusDays(DAYS_PER_PAGE) : null);
-        model.addAttribute("next", start.plusDays(DAYS_PER_PAGE).isAfter(lastBookable) ? null : start.plusDays(DAYS_PER_PAGE));
+        // 前後翻頁只在那邊真的還有空位時才出現(都沒有就整個不顯示),按下去直接跳到有空位的那一天。
+        LocalDate windowEnd = start.plusDays(DAYS_PER_PAGE - 1L);
+        model.addAttribute("to", windowEnd.isAfter(lastBookable) ? lastBookable : windowEnd);
+        LocalDate prev = null;
+        LocalDate next = null;
+        if (!limitReached) {
+            if (start.isAfter(today) && !bookings.slots(page, today, start.minusDays(1)).isEmpty()) {
+                LocalDate back = start.minusDays(DAYS_PER_PAGE);
+                prev = back.isBefore(today) ? today : back;
+            }
+            if (!windowEnd.isAfter(lastBookable)) {
+                next = bookings.slots(page, windowEnd.plusDays(1), lastBookable).stream()
+                        .findFirst().map(s -> s.start().toLocalDate()).orElse(null);
+            }
+        }
+        model.addAttribute("prev", prev);
+        model.addAttribute("next", next);
         return "book";
     }
 

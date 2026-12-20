@@ -18,6 +18,8 @@
                 <br>
                 <a class="muted" th:if="${p.enabled}" th:href="@{/book/{slug}(slug=${p.slug})}"
                    th:text="${baseUrl} + '/book/' + ${p.slug}">連結</a>
+                <button type="button" class="copy-button" th:if="${p.enabled}"
+                        th:attr="data-copy=${baseUrl} + '/book/' + ${p.slug}">複製</button>
             </span>
             <span class="row-actions">
                 <a class="button ghost" th:href="@{/booking/{id}(id=${p.id})}">編輯</a>
@@ -33,5 +35,6 @@
     <p><a class="button" th:if="${canCreate}" th:href="@{/booking/new}">+ 建立預約頁</a></p>
     <p class="muted" th:unless="${roleAllowsCreate}">你的帳號是一般使用者,不能建立預約頁;需要的話請管理者把你改成「建立者」。</p>
 </main>
+<script th:src="@{/js/copy.js}"></script>
 </body>
 </html>

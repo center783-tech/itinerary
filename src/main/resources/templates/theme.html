@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 介面顏色表單:設定頁與管理員後台共用。需要 model 裡有 theme(目前設定),action 為送出網址 -->
+<form th:fragment="themeForm(action)" method="post" th:action="@{${action}}" class="theme-form">
+    <div class="theme-row">
+        <label>主題色
+            <input type="color" name="accent" th:value="${theme.effectiveAccent()}" id="theme-accent">
+        </label>
+        <span class="theme-presets">
+            <button type="button" class="swatch-button" th:each="c : ${T(app.itinerary.user.Theme).PRESETS}"
+                    th:attr="data-color=${c},aria-label='主題色 ' + ${c}" th:style="'background:' + ${c}"></button>
+        </span>
+    </div>
+    <fieldset class="theme-mode">
+        <legend>明暗模式</legend>
+        <label class="radio"><input type="radio" name="mode" value="system" th:checked="${theme.mode() == 'system'}"> 跟隨系統</label>
+        <label class="radio"><input type="radio" name="mode" value="light" th:checked="${theme.mode() == 'light'}"> 淺色</label>
+        <label class="radio"><input type="radio" name="mode" value="dark" th:checked="${theme.mode() == 'dark'}"> 深色</label>
+    </fieldset>
+    <p class="row-actions">
+        <button type="submit">儲存</button>
+        <button type="button" class="button ghost" id="theme-reset">還原預設</button>
+    </p>
+    <script>
+        (function () {
+            var form = document.currentScript.closest('form');
+            var input = form.querySelector('#theme-accent');
+            var root = document.documentElement;
+            function onAccent(hex) {
+                var c = [1, 3, 5].map(function (i) {
+                    var v = parseInt(hex.substr(i, 2), 16) / 255;
+                    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+                });
+                var l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+                return l <= 0.30 ? '#ffffff' : '#111111';
+            }
+            function preview(hex) {
+                input.value = hex;
+                root.style.setProperty('--accent', hex);
+                root.style.setProperty('--on-accent', onAccent(hex));
+            }
+            input.addEventListener('input', function () { preview(input.value); });
+            form.querySelectorAll('.swatch-button').forEach(function (b) {
+                b.addEventListener('click', function () { preview(b.dataset.color); });
+            });
+            // 還原預設:主題色送空白(代表預設)、模式回到跟隨系統,直接送出
+            form.querySelector('#theme-reset').addEventListener('click', function () {
+                input.disabled = true;
+                var hidden = document.createElement('input');
+                hidden.type = 'hidden';
+                hidden.name = 'accent';
+                hidden.value = '';
+                form.appendChild(hidden);
+                form.querySelector('input[name=mode][value=system]').checked = true;
+                form.submit();
+            });
+        })();
+    </script>
+</form>
+</body>
+</html>

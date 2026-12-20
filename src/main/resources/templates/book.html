@@ -38,9 +38,15 @@
         </div>
     </section>
 
-    <nav class="pager" th:if="${!limitReached}">
-        <a th:if="${prev != null}" th:href="@{/book/{slug}(slug=${page.slug},from=${prev})}">‹ 較早</a>
-        <a th:if="${next != null}" th:href="@{/book/{slug}(slug=${page.slug},from=${next})}">較晚 ›</a>
+    <!-- 前後都沒有其他可預約的日子就不顯示 -->
+    <nav class="pager" th:if="${prev != null or next != null}" aria-label="切換日期範圍">
+        <a class="pager-btn" th:if="${prev != null}" rel="prev" aria-label="看更早的日期" title="更早"
+           th:href="@{/book/{slug}(slug=${page.slug},from=${prev})}">‹</a>
+        <span class="pager-btn off" th:if="${prev == null}" aria-hidden="true">‹</span>
+        <span class="pager-range" th:text="${#temporals.format(from, 'M/d')} + ' – ' + ${#temporals.format(to, 'M/d')}">12/20 – 1/2</span>
+        <a class="pager-btn" th:if="${next != null}" rel="next" aria-label="看更晚的日期" title="更晚"
+           th:href="@{/book/{slug}(slug=${page.slug},from=${next})}">›</a>
+        <span class="pager-btn off" th:if="${next == null}" aria-hidden="true">›</span>
     </nav>
 </main>
 </body>

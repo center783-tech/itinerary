@@ -633,4 +633,39 @@ class SharingBookingFlowTest {
                 .contains("name=\"dateDays[@@IDX@@].ranges[11].end\"")
                 .contains(".replace(/@@IDX@@/g");
     }
+
+    @Test
+    void datePagerOnlyAppearsWhenThereAreMoreDaysAndJumpsToThem() throws Exception {
+        MockHttpSession owner = signUpAndLogin("flow.pager.owner@example.com", "分頁主人");
+        MockHttpSession guest = signUpAndLogin("flow.pager.guest@example.com", "分頁客人");
+        String calendarId = find(body(mvc, get("/booking/new").session(owner)), "<option value=\"(\\d+)\"");
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Taipei"));
+
+        // 開放 30 天、每天都有時段:第一頁只有「更晚」,中間頁兩邊都有,最後一頁只有「更早」。
+        String longUrl = mvc.perform(createPage(owner, calendarId, "長期")).andReturn().getResponse().getRedirectedUrl();
+        String slug = find(body(mvc, get(longUrl).session(owner)), "/book/([a-z0-9]{10})");
+        // 預約頁的網址旁邊有複製按鈕(清單與設定頁都有)
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/booking").session(owner)))
+                .contains("data-copy=\"http").contains("/book/" + slug).contains("/js/copy.js");
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get(longUrl).session(owner)))
+                .contains("class=\"copy-button\"").contains("/js/copy.js");
+        String first = body(mvc, get("/book/" + slug).session(guest));
+        org.assertj.core.api.Assertions.assertThat(first).contains("class=\"pager\"")
+                .contains("from=" + today.plusDays(14)).doesNotContain("rel=\"prev\"").doesNotContain("較早").doesNotContain("較晚");
+        String middle = body(mvc, get("/book/" + slug).param("from", today.plusDays(14).toString()).session(guest));
+        org.assertj.core.api.Assertions.assertThat(middle).contains("rel=\"prev\"").contains("rel=\"next\"")
+                .contains("from=" + today.plusDays(28));
+        String last = body(mvc, get("/book/" + slug).param("from", today.plusDays(28).toString()).session(guest));
+        org.assertj.core.api.Assertions.assertThat(last).contains("rel=\"prev\"").doesNotContain("rel=\"next\"");
+
+        // 只開放 7 天:一頁就看完,沒有更多資訊就完全不顯示翻頁。
+        MockHttpServletRequestBuilder shortPage = post("/booking").session(owner).with(csrf())
+                .param("calendarId", calendarId).param("title", "短期").param("description", "")
+                .param("noticeHours", "0").param("daysAhead", "7")
+                .param("mode", "WEEKLY").param("enabled", "true");
+        String shortUrl = mvc.perform(everyDayThreePoints(shortPage)).andReturn().getResponse().getRedirectedUrl();
+        String shortSlug = find(body(mvc, get(shortUrl).session(owner)), "/book/([a-z0-9]{10})");
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/book/" + shortSlug).session(guest)))
+                .contains("短期").doesNotContain("class=\"pager\"");
+    }
 }

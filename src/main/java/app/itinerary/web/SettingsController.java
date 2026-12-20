@@ -48,6 +48,17 @@ public class SettingsController {
         return "redirect:/settings?reminderSaved";
     }
 
+    @PostMapping("/settings/theme")
+    String theme(@AuthenticationPrincipal ItineraryPrincipal principal, @RequestParam(required = false) String accent,
+                 @RequestParam String mode) {
+        try {
+            users.updateTheme(principal.getUserId(), accent, mode);
+        } catch (IllegalArgumentException e) {
+            return "redirect:/settings?themeError";
+        }
+        return "redirect:/settings?themeSaved";
+    }
+
     @PostMapping("/settings/password")
     String password(@AuthenticationPrincipal ItineraryPrincipal principal, @RequestParam String oldPassword,
                     @RequestParam String newPassword, @RequestParam(required = false) String passwordConfirm,
