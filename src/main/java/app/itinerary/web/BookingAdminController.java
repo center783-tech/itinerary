@@ -58,6 +58,22 @@ public class BookingAdminController {
         return "redirect:/?view=" + safeView + (date == null ? "" : "&date=" + date);
     }
 
+    /** 首頁側欄的色塊:自己看到的這個預約頁的顏色(空白 = 還原預設)。 */
+    @PostMapping("/booking/{id}/color")
+    String setColor(@AuthenticationPrincipal ItineraryPrincipal principal, @PathVariable Long id,
+                    @RequestParam(defaultValue = "") String color,
+                    @RequestParam(defaultValue = "month") String view,
+                    @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+                            iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
+        try {
+            bookings.setPageColor(id, principal.getUserId(), color);
+        } catch (IllegalArgumentException e) {
+            // 格式不對就當作沒改,回到原本的畫面
+        }
+        String safeView = "week".equals(view) || "day".equals(view) ? view : "month";
+        return "redirect:/?view=" + safeView + (date == null ? "" : "&date=" + date);
+    }
+
     @GetMapping("/booking")
     String list(@AuthenticationPrincipal ItineraryPrincipal principal, Model model) {
         model.addAttribute("me", principal);

@@ -360,6 +360,36 @@ class SharingBookingFlowTest {
     }
 
     @Test
+    void sidebarColorOfABookingPageIsPerUserValidatedAndResettable() throws Exception {
+        MockHttpSession owner = signUpAndLogin("flow.color.owner@example.com", "色彩主人");
+        MockHttpSession stranger = signUpAndLogin("flow.color.stranger@example.com", "色彩路人");
+        String calendarId = find(body(mvc, get("/booking/new").session(owner)), "<option value=\"(\\d+)\"");
+        String pageUrl = mvc.perform(createPage(owner, calendarId, "換色預約頁"))
+                .andExpect(redirectedUrlPattern("/booking/*")).andReturn().getResponse().getRedirectedUrl();
+        String pageId = pageUrl.substring(pageUrl.lastIndexOf('/') + 1);
+
+        // 預設是紫色,色塊是可以選顏色的 <input type=color>。
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/").session(owner)))
+                .contains("/booking/" + pageId + "/color").contains("value=\"#8b5cf6\"");
+
+        mvc.perform(post("/booking/" + pageId + "/color").session(owner).with(csrf())
+                        .param("color", "#E11D48").param("view", "day").param("date", TOMORROW.toString()))
+                .andExpect(redirectedUrl("/?view=day&date=" + TOMORROW));
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/").session(owner))).contains("value=\"#e11d48\"");
+
+        // 不合法的值不會存(也不能塞進 style);空白還原預設;不能管理的人 404。
+        mvc.perform(post("/booking/" + pageId + "/color").session(owner).with(csrf())
+                .param("color", "red;background:url(x)")).andExpect(status().is3xxRedirection());
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/").session(owner)))
+                .contains("value=\"#e11d48\"").doesNotContain("url(x)");
+        mvc.perform(post("/booking/" + pageId + "/color").session(stranger).with(csrf()).param("color", "#000000"))
+                .andExpect(status().isNotFound());
+        mvc.perform(post("/booking/" + pageId + "/color").session(owner).with(csrf()).param("color", ""))
+                .andExpect(status().is3xxRedirection());
+        org.assertj.core.api.Assertions.assertThat(body(mvc, get("/").session(owner))).contains("value=\"#8b5cf6\"");
+    }
+
+    @Test
     void disabledOrDeletedPagesStopWorkingAndOthersCannotEditThem() throws Exception {
         MockHttpSession owner = signUpAndLogin("flow.book2.owner@example.com", "主人二");
         MockHttpSession other = signUpAndLogin("flow.book2.other@example.com", "別人二");

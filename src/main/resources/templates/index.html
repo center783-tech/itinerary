@@ -60,7 +60,15 @@
                         <input type="checkbox" name="visible" value="true" th:checked="${!hiddenBookingPages.contains(p.id)}"
                                th:attr="aria-label='顯示預約頁 ' + ${p.title} + ' 的預約'" onchange="this.form.submit()">
                     </form>
-                    <span class="swatch" th:style="'background:' + ${p.calendar.color}"></span>
+                    <!-- 色塊本身就是顏色選擇器:選好就送出,只改自己看到的顏色 -->
+                    <form method="post" class="pick" th:action="@{/booking/{id}/color(id=${p.id})}">
+                        <input type="hidden" name="view" th:value="${view}">
+                        <input type="hidden" name="date" th:value="${date}">
+                        <input type="color" name="color" class="swatch-pick"
+                               th:value="${bookingColors.getOrDefault(p.id, '#8b5cf6')}"
+                               th:attr="aria-label='預約頁 ' + ${p.title} + ' 的顏色'" title="改顏色"
+                               onchange="this.form.submit()">
+                    </form>
                     <a class="name" th:href="@{/booking/{id}(id=${p.id})}" th:text="${p.title}">預約頁</a>
                     <span class="role">預約</span>
                 </li>

@@ -63,11 +63,14 @@ public class BookingService {
     private final ApplicationEventPublisher publisher;
     private final BookingPageEditorRepository editors;
     private final BookingPageHiddenRepository hidden;
+    private final BookingPageColorRepository colors;
 
     public BookingService(BookingPageRepository pages, BookingRepository bookings, EventService events,
                           EventRepository eventRows, CalendarMemberRepository members, AppUserRepository users,
                           Clock clock, ZoneId zone, ApplicationEventPublisher publisher,
-                          BookingPageEditorRepository editors, BookingPageHiddenRepository hidden) {
+                          BookingPageEditorRepository editors, BookingPageHiddenRepository hidden,
+                          BookingPageColorRepository colors) {
+        this.colors = colors;
         this.hidden = hidden;
         this.publisher = publisher;
         this.editors = editors;
@@ -153,8 +156,40 @@ public class BookingService {
         return result;
     }
 
-    /** 「預約的活動」在日曆上的顏色(不屬於任何行事曆,所以用固定色,和行事曆上的活動區分)。 */
-    private static final String BOOKING_ENTRY_COLOR = "#8b5cf6";
+    /** 「預約的活動」預設的顏色(不屬於任何行事曆,所以用獨立的顏色,和行事曆上的活動區分);每個帳號可以替每個預約頁改色。 */
+    public static final String BOOKING_ENTRY_COLOR = "#8b5cf6";
+
+    private static final java.util.regex.Pattern COLOR = java.util.regex.Pattern.compile("#[0-9a-fA-F]{6}");
+
+    /** 這個帳號替各預約頁自選的顏色(預約頁 id → #rrggbb);沒選的不在裡面,用預設色。 */
+    @Transactional(readOnly = true)
+    public Map<Long, String> pageColors(Long userId) {
+        Map<Long, String> result = new java.util.HashMap<>();
+        for (BookingPageColor c : colors.findByUserId(userId)) {
+            result.put(c.getPageId(), c.getColor());
+        }
+        return result;
+    }
+
+    /** 設定側欄色塊的顏色;空白代表還原預設。和勾選框一樣,只有能管理這個預約頁的人能設。 */
+    @Transactional
+    public void setPageColor(Long pageId, Long userId, String color) {
+        getManageable(pageId, userId);
+        Optional<BookingPageColor> row = colors.findByPageIdAndUserId(pageId, userId);
+        if (color == null || color.isBlank()) {
+            row.ifPresent(colors::delete);
+            return;
+        }
+        if (!COLOR.matcher(color.trim()).matches()) {
+            throw new IllegalArgumentException("顏色格式不正確");
+        }
+        String clean = color.trim().toLowerCase(java.util.Locale.ROOT);
+        if (row.isPresent()) {
+            row.get().setColor(clean);
+        } else {
+            colors.save(new BookingPageColor(pageId, userId, clean));
+        }
+    }
 
     /**
      * 日曆上「預約的活動」:和行事曆上的預約活動是兩筆不同的東西。
@@ -190,12 +225,14 @@ public class BookingService {
             }
         }
 
+        Map<Long, String> custom = pageColors(userId);
         List<Occurrence> result = new ArrayList<>();
         for (Booking b : found.values()) {
             String title = managed.contains(b.getPage().getId())
                     ? "預約:" + b.getBookerName() : "預約:" + b.getPage().getTitle();
             result.add(new Occurrence(
-                    b.getEventId(), null, "預約", title, null, BOOKING_ENTRY_COLOR,
+                    b.getEventId(), null, "預約", title, null,
+                    custom.getOrDefault(b.getPage().getId(), BOOKING_ENTRY_COLOR),
                     false, b.getStartAt().atZone(zone), b.getEndAt().atZone(zone), false, false, false,
                     "/booked/" + b.getCancelToken()));
         }

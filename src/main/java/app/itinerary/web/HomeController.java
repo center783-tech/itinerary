@@ -95,6 +95,7 @@ public class HomeController {
         model.addAttribute("calendars", calendarService.calendarList(principal.getUserId()));
         model.addAttribute("bookingPages", bookingService.pagesOf(principal.getUserId()));
         model.addAttribute("hiddenBookingPages", bookingService.hiddenPageIds(principal.getUserId()));
+        model.addAttribute("bookingColors", bookingService.pageColors(principal.getUserId()));
         model.addAttribute("invitationCount", calendarService.pendingInvitations(principal.getUserId()).size());
         model.addAttribute("canCreate", !eventService.editableCalendars(principal.getUserId()).isEmpty());
         model.addAttribute("view", mode);
