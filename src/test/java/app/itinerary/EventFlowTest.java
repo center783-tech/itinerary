@@ -70,7 +70,7 @@ class EventFlowTest {
                 .contains("id=\"drawer-toggle\"").contains("id=\"drawer\"")
                 // 抽屜裡的檢視切換標出目前的檢視,也有其他頁面的連結與登出
                 .containsPattern("<a [^>]*view=week[^>]*class=\"active\">\\s*<svg")
-                .contains("管理行事曆").contains("手機與提醒").contains("登出(測試者)")
+                .contains("管理行事曆").contains(">設定</a>").contains("登出(測試者)")
                 // 右下角的新增按鈕會開活動視窗(連到 /events/new)
                 .containsPattern("class=\"fab\" href=\"/events/new\\?date=" + DAY + "\"");
         // 樣式檔不需要登入就拿得到(登入頁之前的快取、Service Worker)

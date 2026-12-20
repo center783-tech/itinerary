@@ -70,7 +70,7 @@
         <nav class="drawer-links m-only" aria-label="其他頁面">
             <a th:href="@{/calendars}">管理行事曆</a>
             <a th:href="@{/booking}">預約頁</a>
-            <a th:href="@{/settings}">手機與提醒</a>
+            <a th:href="@{/settings}">設定</a>
             <form method="post" th:action="@{/logout}">
                 <button type="submit" class="link" th:text="'登出(' + ${me.displayName} + ')'">登出</button>
             </form>

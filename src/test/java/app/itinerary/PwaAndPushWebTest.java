@@ -170,6 +170,24 @@ class PwaAndPushWebTest {
     }
 
     @Test
+    void settingsPageIsCalledSettingsAndHasFourTitleButtons() throws Exception {
+        MockHttpSession session = signUpAndLogin("pwa.tiles@example.com");
+        String page = mvc.perform(get("/settings").session(session)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(page)
+                .contains("<h1>設定</h1>").contains(">設定</a>").doesNotContain("手機與提醒")
+                .contains("/css/settings.css");
+        // 四個標題按鈕,各自對應一個一開始收起的區塊
+        for (String id : new String[] {"theme", "password", "push-section", "ics"}) {
+            org.assertj.core.api.Assertions.assertThat(page)
+                    .contains("data-target=\"" + id + "\"")
+                    .containsPattern("<section id=\"" + id + "\" class=\"settings-panel\" hidden");
+        }
+        org.assertj.core.api.Assertions.assertThat(page.split("class=\"settings-tile\"", -1)).hasSize(5);
+        mvc.perform(get("/css/settings.css")).andExpect(status().isOk());
+    }
+
+    @Test
     void reminderTimeCanBeChangedButOnlyToAllowedValues() throws Exception {
         MockHttpSession session = signUpAndLogin("pwa.reminder@example.com");
 

@@ -1,12 +1,25 @@
 <!DOCTYPE html>
 <html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{layout :: head('手機與提醒')}"></head>
+<head th:replace="~{layout :: head('設定')}"></head>
 <body>
+<link rel="stylesheet" th:href="@{/css/settings.css}">
 <header th:replace="~{chips :: topbar}"></header>
 <main class="page">
-    <h1>手機與提醒</h1>
+    <h1>設定</h1>
 
-    <section>
+    <!-- 四個功能各一個標題按鈕;點了才展開下面對應的區塊(同一時間只開一個,再點一次收起) -->
+    <nav class="settings-tiles" aria-label="設定項目">
+        <button type="button" class="settings-tile" data-target="theme" aria-controls="theme" aria-expanded="false">
+            <strong>介面顏色</strong><span>主題色、淺色/深色</span></button>
+        <button type="button" class="settings-tile" data-target="password" aria-controls="password" aria-expanded="false">
+            <strong>變更密碼</strong><span>更新登入密碼</span></button>
+        <button type="button" class="settings-tile" data-target="push-section" aria-controls="push-section" aria-expanded="false">
+            <strong>活動提醒通知</strong><span>手機推播、提前多久提醒</span></button>
+        <button type="button" class="settings-tile" data-target="ics" aria-controls="ics" aria-expanded="false">
+            <strong>行事曆訂閱</strong><span>同步到 Google / iPhone 日曆</span></button>
+    </nav>
+
+    <section id="theme" class="settings-panel" hidden>
         <h2>介面顏色</h2>
         <p class="notice" th:if="${param.themeSaved}">已儲存。</p>
         <p class="error" th:if="${param.themeError}">顏色或模式不正確。</p>
@@ -14,7 +27,7 @@
         <p class="muted">只影響你自己看到的畫面,換裝置登入也會套用。行事曆本身的顏色在「行事曆」頁設定。</p>
     </section>
 
-    <section>
+    <section id="password" class="settings-panel" hidden>
         <h2>變更密碼</h2>
         <p class="notice" th:if="${passwordSaved}" th:text="${passwordSaved}"></p>
         <p class="error" th:if="${passwordError}" th:text="${passwordError}"></p>
@@ -35,7 +48,7 @@
         <p class="muted">忘記目前的密碼時,請管理員到「帳號管理」替你重設(管理員不需要知道舊密碼)。只用 Google 登入的帳號沒有密碼。</p>
     </section>
 
-    <section id="push-section" th:attr="data-key-url=@{/push/public-key},data-subscribe-url=@{/push/subscribe},data-unsubscribe-url=@{/push/unsubscribe},data-test-url=@{/push/test}">
+    <section id="push-section" class="settings-panel" hidden th:attr="data-key-url=@{/push/public-key},data-subscribe-url=@{/push/subscribe},data-unsubscribe-url=@{/push/unsubscribe},data-test-url=@{/push/test}">
         <h2>活動提醒通知</h2>
         <p class="muted">活動快開始時,手機或電腦會跳出通知;有人預約你的預約頁時也會通知你。
             每個裝置要各自開啟一次。</p>
@@ -61,7 +74,7 @@
         <p class="muted">全天活動與只能看忙碌時段的行事曆不會提醒。</p>
     </section>
 
-    <section>
+    <section id="ics" class="settings-panel" hidden>
         <h2>訂閱到 Google 日曆或 iPhone 日曆</h2>
         <p class="muted">用下面的網址訂閱後,你在這裡勾選顯示的行事曆,會自動同步到手機或電腦的日曆。
             這是單向同步:在這裡改行程會更新過去,但在手機日曆改的不會回來。</p>
@@ -90,6 +103,42 @@
     </section>
 </main>
 <script th:src="@{/js/push.js}"></script>
+<script>
+    // 標題按鈕:點了展開對應的區塊、收起其他的;網址加上 #區塊 讓重新整理後停在同一個。
+    // 儲存後回到本頁時(有「已儲存」或錯誤訊息),自動打開那個區塊。
+    (function () {
+        var tiles = document.querySelectorAll('.settings-tile');
+        function open(id) {
+            tiles.forEach(function (tile) {
+                var on = tile.getAttribute('data-target') === id;
+                tile.setAttribute('aria-expanded', on ? 'true' : 'false');
+                document.getElementById(tile.getAttribute('data-target')).hidden = !on;
+            });
+            history.replaceState(null, '', id ? '#' + id : location.pathname + location.search);
+        }
+        tiles.forEach(function (tile) {
+            tile.addEventListener('click', function () {
+                var id = tile.getAttribute('data-target');
+                open(tile.getAttribute('aria-expanded') === 'true' ? null : id);
+                if (id && !document.getElementById(id).hidden) {
+                    document.getElementById(id).scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            });
+        });
+        var start = location.hash.slice(1);
+        if (!document.querySelector('.settings-tile[data-target="' + start + '"]')) {
+            start = null;
+            document.querySelectorAll('.settings-panel').forEach(function (panel) {
+                if (!start && panel.querySelector('p.notice, p.error')) {
+                    start = panel.id;
+                }
+            });
+        }
+        if (start) {
+            open(start);
+        }
+    })();
+</script>
 <script>
     document.getElementById('copy-ics').addEventListener('click', function () {
         var input = document.getElementById('ics-url');
