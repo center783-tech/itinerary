@@ -1,0 +1,71 @@
+/*
+ * 日曆首頁的手機版版面(仿 Google 日曆):
+ * 上方精簡列(選單按鈕、月份、上一個/下一個、今天),左側抽屜(檢視切換、行事曆與預約頁勾選、其他頁面),
+ * 右下角浮動「+」新增活動,日曆佔滿剩下的畫面。寬度超過 640px(桌機)時維持原本的版面。
+ */
+.m-bar, .m-only, .fab, .drawer-backdrop { display: none; }
+
+@media (max-width: 640px) {
+  /* 手機版不顯示共用的上方導覽列,改由抽屜進入其他頁面 */
+  body.home .topbar { display: none; }
+  body.home.drawer-shown { overflow: hidden; }
+
+  .m-bar { display: flex; align-items: center; gap: 2px; position: sticky; top: 0; z-index: 20;
+           height: 56px; box-sizing: border-box; padding: 0 6px; padding-top: env(safe-area-inset-top);
+           background: Canvas; border-bottom: 1px solid #8884; }
+  .m-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0;
+            border: 0; border-radius: 50%; background: none; color: inherit; font-size: 26px; line-height: 1; text-decoration: none; cursor: pointer; }
+  .m-icon:active, .m-icon:focus-visible { background: #8883; }
+  .m-title { flex: 1; min-width: 0; margin: 0 4px; font-size: 19px; font-weight: 500;
+             white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 今天按鈕:像 Google 日曆的小日曆圖示,裡面寫今天幾號 */
+  .m-today { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 26px; margin: 0 9px 0 6px;
+             border: 2px solid currentColor; border-top-width: 5px; border-radius: 5px; color: inherit; text-decoration: none;
+             font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .layout { display: block; min-height: 0; }
+
+  /* 抽屜:平常藏在左邊畫面外,按選單按鈕滑出來 */
+  aside.drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: min(300px, 84vw); box-sizing: border-box;
+                 padding: 0 12px 24px 0; overflow-y: auto; overscroll-behavior: contain;
+                 background: Canvas; border: 0; box-shadow: 0 0 24px #0005;
+                 transform: translateX(-105%); transition: transform .22s ease; visibility: hidden; }
+  aside.drawer.open { transform: none; visibility: visible; }
+  .drawer-backdrop { display: block; position: fixed; inset: 0; z-index: 30; background: #0006; }
+  .drawer-backdrop[hidden] { display: none; }
+  .m-only { display: block; }
+  /* 抽屜裡的區塊左邊留白;檢視切換那排靠左貼齊,做成 Google 那種右邊圓角的選取底色 */
+  aside.drawer > :not(.drawer-views) { margin-left: 16px; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between;
+                 padding: calc(10px + env(safe-area-inset-top)) 0 10px; font-size: 20px; }
+  .drawer-views { display: grid; margin: 4px 0 12px; padding-bottom: 12px; border-bottom: 1px solid #8884; }
+  .drawer-views a { display: flex; align-items: center; gap: 22px; height: 48px; padding-left: 20px;
+                    border-radius: 0 24px 24px 0; color: inherit; text-decoration: none; font-size: 16px; }
+  .drawer-views a.active { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }
+  aside.drawer h2 { font-size: 14px; color: var(--muted); font-weight: 500; margin: 18px 0 8px; }
+  aside.drawer .calendars { gap: 0; }
+  aside.drawer .calendars li { min-height: 44px; }
+  aside.drawer .calendars input[type=checkbox] { width: 20px; height: 20px; }
+  .drawer-links { display: grid; margin-top: 18px; padding-top: 10px; border-top: 1px solid #8884; }
+  .drawer-links a, .drawer-links button.link { display: flex; align-items: center; min-height: 44px; color: inherit;
+                                               text-decoration: none; font-size: 15px; text-align: left; }
+  .drawer-links form { display: block; }
+  /* 新增活動改由右下角的 + 按鈕,抽屜裡就不再放 */
+  aside.drawer > .button { display: none; }
+
+  /* 日曆佔滿精簡列以下的整個畫面 */
+  .calendar-pane { display: flex; flex-direction: column; padding: 0;
+                   height: calc(100vh - 56px); height: calc(100dvh - 56px); }
+  .calendar-pane .toolbar { display: none; }
+  .month { flex: 1; display: flex; flex-direction: column; border: 0; border-radius: 0; min-height: 0; }
+  .month .week { flex: 1; min-height: 0; }
+  .month .day { min-height: 0; }
+  .timegrid { flex: 1; display: flex; flex-direction: column; border: 0; border-radius: 0; min-height: 0; }
+  .timegrid .grid-body { flex: 1; min-height: 0; max-height: none; }
+
+  /* 右下角浮動新增按鈕 */
+  .fab { display: flex; align-items: center; justify-content: center; position: fixed; z-index: 25;
+         right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 18px;
+         background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 12px #0005; text-decoration: none; }
+  .fab:active { transform: scale(.95); }
+}
