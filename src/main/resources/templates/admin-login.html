@@ -13,8 +13,10 @@
     <form method="post" th:action="@{/admin/login}">
         <label>Email <input type="email" name="email" autocomplete="username" required autofocus></label>
         <label>密碼 <input type="password" name="password" autocomplete="current-password" required></label>
+        <label class="inline"><input type="checkbox" id="remember-email" data-scope="admin"> 記住帳號</label>
         <button type="submit">登入</button>
     </form>
+    <script th:src="@{/js/remember-email.js}" defer></script>
 
     <p class="muted">這裡只給管理員使用。一般使用者請從<a th:href="@{/login}">一般登入頁</a>登入。</p>
 </main>

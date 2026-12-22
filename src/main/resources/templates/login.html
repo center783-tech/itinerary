@@ -12,8 +12,10 @@
     <form method="post" th:action="@{/login}">
         <label>Email <input type="email" name="email" autocomplete="username" required autofocus></label>
         <label>密碼 <input type="password" name="password" autocomplete="current-password" required></label>
+        <label class="inline"><input type="checkbox" id="remember-email" data-scope="user"> 記住帳號</label>
         <button type="submit">登入</button>
     </form>
+    <script th:src="@{/js/remember-email.js}" defer></script>
 
     <a class="google" th:if="${googleEnabled}" th:href="@{/oauth2/authorization/google}">使用 Google 帳號登入</a>
 
