@@ -145,9 +145,9 @@ aside > .button { display: flex; margin-bottom: 8px; box-shadow: var(--shadow-sm
 
 .chips { list-style: none; padding: 0; margin: 0; display: grid; gap: 3px; }
 .chip { display: flex; gap: 5px; align-items: baseline; padding: 2px 7px; border-radius: 6px; font-size: 12px; text-decoration: none; color: inherit;
-        border-bottom: 3px solid var(--color); background: color-mix(in srgb, var(--color) 16%, var(--surface)); overflow: hidden; white-space: nowrap; }
+        background: color-mix(in srgb, var(--color) 16%, var(--surface)); overflow: hidden; white-space: nowrap; }
 .chip:hover { background: color-mix(in srgb, var(--color) 28%, var(--surface)); }
-.chip.allday { background: var(--color); color: #fff; border-bottom-color: transparent; }
+.chip.allday { background: var(--color); color: #fff; }
 .chip .title { overflow: hidden; text-overflow: ellipsis; }
 .chip .time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .chip.allday .time { color: inherit; }
@@ -182,7 +182,7 @@ aside > .button { display: flex; margin-bottom: 8px; box-shadow: var(--shadow-sm
 .block { position: absolute; box-sizing: border-box; overflow: hidden; padding: 3px 7px; font-size: 12px; text-decoration: none; color: inherit;
          top: calc(var(--top) * var(--minute)); height: calc(var(--h) * var(--minute) - 1px);
          left: calc(var(--lane) * 100% / var(--lanes)); width: calc(100% / var(--lanes) - 2px);
-         border-radius: 8px; border-bottom: 3px solid var(--color); background: color-mix(in srgb, var(--color) 20%, var(--surface)); }
+         border-radius: 8px; background: color-mix(in srgb, var(--color) 20%, var(--surface)); }
 .block:hover { background: color-mix(in srgb, var(--color) 32%, var(--surface)); }
 .block .time, .block .loc { display: block; color: var(--muted); }
 .block .title { font-weight: 600; }
@@ -343,3 +343,4 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: var(--r-sm); }
 .page .notice, .page .error { margin-bottom: 16px; }
 .topbar > a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; border-radius: 999px; }
 .topbar > a:hover { background: var(--surface-2); }
+.topnav a[aria-current=page] { background: var(--surface-2); font-weight: 600; }
