@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('雙重驗證')}"></head>
+<body>
+<main class="card">
+    <h1>雙重驗證</h1>
+    <p class="error" th:if="${param.error}">驗證碼不正確,請再試一次。</p>
+    <p class="muted">請輸入驗證器 App 顯示的 6 位數字。手機不在身邊時,可以改輸入一組復原碼。</p>
+
+    <form method="post" th:action="@{/admin/login/2fa}">
+        <label>驗證碼或復原碼
+            <input type="text" name="code" autocomplete="one-time-code" required autofocus maxlength="16"
+                   placeholder="123456">
+        </label>
+        <button type="submit">驗證</button>
+    </form>
+
+    <p class="muted"><a th:href="@{/admin/login}">回到登入頁</a></p>
+</main>
+</body>
+</html>

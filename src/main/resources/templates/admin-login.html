@@ -7,6 +7,8 @@
     <p class="notice" th:if="${param.logout}">你已登出。</p>
     <p class="error" th:if="${param.error}">Email 或密碼不正確，或帳號已停用。</p>
     <p class="error" th:if="${param.disabled}">你的帳號已被停用。</p>
+    <p class="error" th:if="${param.locked}">驗證失敗次數過多,這個帳號的雙重驗證已暫時鎖定,請 15 分鐘後再試。</p>
+    <p class="error" th:if="${param.twofactor}">驗證失敗次數過多,請重新登入。</p>
 
     <form method="post" th:action="@{/admin/login}">
         <label>Email <input type="email" name="email" autocomplete="username" required autofocus></label>

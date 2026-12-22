@@ -8,3 +8,7 @@ spring:
 itinerary:
   reminders:
     enabled: false
+  admin:
+    # 正式環境強制管理員啟用雙重驗證;大部分測試只想登入後台,所以預設關掉,
+    # 強制的行為由 AdminTwoFactorRequiredTest 另外開啟測試。
+    require-two-factor: false

@@ -40,7 +40,7 @@ docker compose up -d --build
 2. 「已授權的重新導向 URI」填 `https://你的網域/login/oauth2/code/google`（本機測試用 `http://localhost:8080/login/oauth2/code/google`）。
 3. 把用戶端 ID 與密鑰填進 `.env` 的 `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_*` 三行，取消註解後重新啟動。
 
-有設定時登入頁會出現「使用 Google 帳號登入」。用 Google 登入且 Email 已驗證時，會自動連結到同 Email 的既有帳號。
+**目前預設是關閉的**:除了填好上面三行,還要在 `.env` 加 `ITINERARY_GOOGLE_LOGIN_ENABLED=true` 才會啟用;沒打開時,即使憑證還在,登入頁也沒有 Google 按鈕,`/oauth2/**` 與 `/login/oauth2/**` 都不可用。打開並有設定時登入頁會出現「使用 Google 帳號登入」。用 Google 登入且 Email 已驗證時，會自動連結到同 Email 的既有帳號。
 
 ## 開發
 

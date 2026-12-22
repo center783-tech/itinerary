@@ -5,6 +5,7 @@
 <header class="topbar">
     <strong><a th:href="@{/admin/users}">Itinerary 管理</a></strong>
     <span class="who" th:text="${me.displayName}">名稱</span>
+    <a th:href="@{/admin/security}">安全設定</a>
     <form method="post" th:action="@{/admin/logout}"><button type="submit" class="link">登出</button></form>
 </header>
 <main class="page wide">
@@ -12,6 +13,7 @@
     <p class="muted">管理員:只管理帳號,沒有行事曆與預約頁,只能用密碼從這個後台登入。建立者:可以建立預約頁。一般使用者:不能建立預約頁,只能預約(被加為共用編輯者的預約頁仍可管理)。停用的帳號不能登入,已登入的也會被登出。</p>
     <p class="notice" th:if="${message}" th:text="${message}"></p>
     <p class="error" th:if="${error}" th:text="${error}"></p>
+    <p class="notice" th:if="${!totpEnabled}">建議替你的管理員帳號啟用<a th:href="@{/admin/security}">雙重驗證</a>:密碼外洩時,別人仍然進不了後台。</p>
 
     <section>
         <h2>介面顏色</h2>
@@ -45,6 +47,7 @@
                     <span class="muted" th:text="'· ' + ${u.email} + ' · ' + ${u.role.label}
                                                  + (${u.passwordHash == null} ? ' · 只用 Google' : '')
                                                  + (${u.googleSubject != null} ? ' · 已綁定 Google' : '')
+                                                 + (${u.totpEnabled} ? ' · 雙重驗證' : '')
                                                  + (${u.enabled} ? '' : ' · 已停用')"></span>
                     <span class="muted" th:if="${u.id == me.userId}">· 你自己</span>
                 </span>
@@ -89,6 +92,11 @@
                             <button type="button" class="ghost" onclick="this.closest('dialog').close()">關閉</button>
                         </div>
                     </dialog>
+                    <form th:if="${u.id != me.userId and u.totpEnabled}" method="post"
+                          th:action="@{/admin/users/{id}/totp-reset(id=${u.id})}"
+                          onsubmit="return confirm('確定重設這位管理員的雙重驗證?對方下次進後台必須重新設定,設定完成前無法使用後台。')">
+                        <button type="submit" class="link danger-text">重設雙重驗證</button>
+                    </form>
                     <form th:if="${u.id != me.userId and u.enabled}" method="post"
                           th:action="@{/admin/users/{id}/enabled(id=${u.id})}"
                           onsubmit="return confirm('確定停用這個帳號?對方會立刻被登出。')">

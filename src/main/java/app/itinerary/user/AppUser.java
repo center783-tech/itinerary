@@ -61,6 +61,23 @@ public class AppUser {
     @Column(nullable = false)
     private boolean enabled = true;
 
+    /** 管理員雙重驗證(TOTP)的密鑰(Base32);沒啟用時是 null。 */
+    @Column(name = "totp_secret", length = 64)
+    private String totpSecret;
+
+    @Column(name = "totp_enabled", nullable = false)
+    private boolean totpEnabled;
+
+    /** 最後一次成功驗證的時間步,同一步的驗證碼不能再用(防重放)。 */
+    @Column(name = "totp_last_step")
+    private Long totpLastStep;
+
+    @Column(name = "totp_failed_count", nullable = false)
+    private int totpFailedCount;
+
+    @Column(name = "totp_locked_until")
+    private Instant totpLockedUntil;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -100,4 +117,40 @@ public class AppUser {
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public Instant getCreatedAt() { return createdAt; }
+
+    public String getTotpSecret() { return totpSecret; }
+    public boolean isTotpEnabled() { return totpEnabled; }
+    public Long getTotpLastStep() { return totpLastStep; }
+    public void setTotpLastStep(Long totpLastStep) { this.totpLastStep = totpLastStep; }
+    public Instant getTotpLockedUntil() { return totpLockedUntil; }
+
+    public void enableTotp(String secret, long firstStep) {
+        this.totpSecret = secret;
+        this.totpEnabled = true;
+        this.totpLastStep = firstStep;
+        resetTotpFailures();
+    }
+
+    public void clearTotp() {
+        this.totpSecret = null;
+        this.totpEnabled = false;
+        this.totpLastStep = null;
+        resetTotpFailures();
+    }
+
+    public void resetTotpFailures() {
+        this.totpFailedCount = 0;
+        this.totpLockedUntil = null;
+    }
+
+    /** 記一次失敗;累積到上限就鎖到 {@code lockUntil} 並把次數歸零,回傳是否剛好被鎖住。 */
+    public boolean recordTotpFailure(int maxFailures, Instant lockUntil) {
+        this.totpFailedCount++;
+        if (this.totpFailedCount >= maxFailures) {
+            this.totpLockedUntil = lockUntil;
+            this.totpFailedCount = 0;
+            return true;
+        }
+        return false;
+    }
 }

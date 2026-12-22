@@ -3,6 +3,7 @@ package app.itinerary.web;
 import app.itinerary.security.ItineraryPrincipal;
 import app.itinerary.user.AccountAdminService;
 import app.itinerary.user.AppUser;
+import app.itinerary.user.TotpService;
 import app.itinerary.user.UserRole;
 import app.itinerary.user.UserService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -20,10 +21,12 @@ public class AdminController {
 
     private final AccountAdminService admin;
     private final UserService users;
+    private final TotpService totp;
 
-    public AdminController(AccountAdminService admin, UserService users) {
+    public AdminController(AccountAdminService admin, UserService users, TotpService totp) {
         this.admin = admin;
         this.users = users;
+        this.totp = totp;
     }
 
     /** 管理員專用登入頁:只有 Email + 密碼,沒有 Google 登入。 */
@@ -43,6 +46,7 @@ public class AdminController {
         model.addAttribute("users", admin.list(me.getUserId()));
         model.addAttribute("roles", UserRole.values());
         model.addAttribute("minPassword", AccountAdminService.MIN_PASSWORD);
+        model.addAttribute("totpEnabled", totp.isEnabled(me.getUserId()));
         return "admin-users";
     }
 
@@ -103,6 +107,12 @@ public class AdminController {
     String enabled(@AuthenticationPrincipal ItineraryPrincipal me, @PathVariable Long id,
                    @RequestParam boolean enabled, RedirectAttributes redirect) {
         return run(redirect, enabled ? "已啟用帳號" : "已停用帳號", () -> admin.setEnabled(me.getUserId(), id, enabled));
+    }
+
+    /** 另一位管理員替手機遺失、復原碼也用完的管理員重設雙重驗證(不能重設自己)。 */
+    @PostMapping("/admin/users/{id}/totp-reset")
+    String resetTotp(@AuthenticationPrincipal ItineraryPrincipal me, @PathVariable Long id, RedirectAttributes redirect) {
+        return run(redirect, "已重設雙重驗證", () -> totp.reset(me.getUserId(), id));
     }
 
     private static String run(RedirectAttributes redirect, String done, Runnable action) {

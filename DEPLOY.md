@@ -174,4 +174,6 @@ sh deploy/restore.sh backups/檔名.sql.gz  # 還原(會覆蓋現有資料,要�
 | `APP_PORT` | `8080` | 只在不用 `compose.prod.yml` 時,應用程式對外的埠 |
 | `PUSH_SUBJECT` | `mailto:itinerary@localhost` | VAPID 聯絡方式 |
 | `PUSH_ALLOWED_HOSTS` | Google / Mozilla / Apple / Microsoft | 允許的推播服務主機(逗號分隔,含子網域) |
-| `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_*` | (空) | Google 登入,見 README |
+| `ITINERARY_GOOGLE_LOGIN_ENABLED` | `false` | Google 登入總開關。預設關閉,憑證留著也不會啟用;要開回來設 `true` |
+| `ITINERARY_ADMIN_REQUIRE_TWO_FACTOR` | `true` | 管理員強制雙重驗證。只有唯一的管理員手機遺失又沒有復原碼時,才暫時設 `false` 進去處理 |
+| `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_*` | (空) | Google 登入的憑證,見 README |

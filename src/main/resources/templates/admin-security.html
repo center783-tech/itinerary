@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('安全設定')}"></head>
+<body>
+<header class="topbar">
+    <strong><a th:href="@{/admin/users}">Itinerary 管理</a></strong>
+    <span class="who" th:text="${me.displayName}">名稱</span>
+    <form method="post" th:action="@{/admin/logout}"><button type="submit" class="link">登出</button></form>
+</header>
+<main class="page">
+    <h1>安全設定</h1>
+    <p class="notice" th:if="${message}" th:text="${message}"></p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+
+    <section th:if="${recoveryCodes != null}">
+        <h2>請現在保存復原碼</h2>
+        <p class="muted">手機遺失時,每組復原碼可以代替驗證碼登入一次。這些碼只會顯示這一次,請存到密碼管理員或印出來放在安全的地方。</p>
+        <ul class="recovery-codes">
+            <li th:each="c : ${recoveryCodes}"><code th:text="${c}">XXXXX-XXXXX</code></li>
+        </ul>
+    </section>
+
+    <section th:if="${!enabled}">
+        <h2>啟用雙重驗證</h2>
+        <p class="notice">管理員必須先啟用雙重驗證才能使用後台。完成下面三個步驟就能繼續。</p>
+        <p class="muted">啟用後,管理員登入除了密碼,還要輸入手機驗證器 App(Google Authenticator、Microsoft Authenticator、1Password 等)顯示的 6 位數字。</p>
+        <ol>
+            <li>在手機安裝驗證器 App,選擇「掃描 QR Code」。</li>
+            <li>
+                掃描下面的圖。無法掃描時,改手動輸入這組密鑰(類型選「以時間為基礎」):
+                <div><img th:src="${qr}" width="200" height="200" alt="雙重驗證 QR Code"></div>
+                <code th:text="${secret}">ABCD EFGH</code>
+            </li>
+            <li>輸入 App 目前顯示的 6 位數字,確認設定成功。</li>
+        </ol>
+        <form method="post" th:action="@{/admin/security/enable}" class="inline-form">
+            <label>驗證碼
+                <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}"
+                       required maxlength="7" placeholder="123456">
+            </label>
+            <button type="submit">啟用</button>
+        </form>
+    </section>
+
+    <section th:if="${enabled}">
+        <h2>雙重驗證已啟用</h2>
+        <p class="muted" th:text="'剩下 ' + ${recoveryLeft} + ' 組復原碼可用。'">剩下 10 組復原碼可用。</p>
+        <p class="muted" th:if="${recoveryLeft <= 2}">復原碼快用完了,建議換一組新的。</p>
+        <h3>更換復原碼</h3>
+        <p class="muted">換新之後,舊的復原碼全部作廢。管理員必須使用雙重驗證,所以沒有關閉的功能;手機遺失又沒有復原碼時,請另一位管理員替你重設。</p>
+        <form method="post" th:action="@{/admin/security/recovery-codes}" class="inline-form"
+              onsubmit="return confirm('確定換一組新的復原碼?舊的會全部作廢。')">
+            <label>密碼 <input type="password" name="password" autocomplete="current-password" required></label>
+            <label>驗證碼 <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="16"></label>
+            <button type="submit">更換</button>
+        </form>
+    </section>
+
+    <p th:if="${enabled}"><a th:href="@{/admin/users}">← 回帳號管理</a></p>
+</main>
+</body>
+</html>
