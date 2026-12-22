@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('介面設定')}"></head>
+<body>
+<header th:replace="~{admin-nav :: bar('theme')}"></header>
+<main class="page">
+    <h1>介面設定</h1>
+    <p class="muted">只影響你自己登入管理後台時看到的顏色,不會改到一般使用者的畫面。</p>
+    <p class="notice" th:if="${message}" th:text="${message}"></p>
+    <p class="error" th:if="${error}" th:text="${error}"></p>
+
+    <section>
+        <h2>介面顏色</h2>
+        <form th:replace="~{theme :: themeForm('/admin/theme')}"></form>
+    </section>
+</main>
+</body>
+</html>

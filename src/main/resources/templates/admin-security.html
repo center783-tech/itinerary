@@ -2,11 +2,7 @@
 <html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{layout :: head('安全設定')}"></head>
 <body>
-<header class="topbar">
-    <strong><a th:href="@{/admin/users}">Itinerary 管理</a></strong>
-    <span class="who" th:text="${me.displayName}">名稱</span>
-    <form method="post" th:action="@{/admin/logout}"><button type="submit" class="link">登出</button></form>
-</header>
+<header th:replace="~{admin-nav :: bar('security')}"></header>
 <main class="page">
     <h1>安全設定</h1>
     <p class="notice" th:if="${message}" th:text="${message}"></p>

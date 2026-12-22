@@ -6,7 +6,10 @@ import app.itinerary.user.AppUser;
 import app.itinerary.user.TotpService;
 import app.itinerary.user.UserRole;
 import app.itinerary.user.UserService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,11 +25,17 @@ public class AdminController {
     private final AccountAdminService admin;
     private final UserService users;
     private final TotpService totp;
+    private final ObjectProvider<ClientRegistrationRepository> clientRegistrations;
+    private final boolean googleLogin;
 
-    public AdminController(AccountAdminService admin, UserService users, TotpService totp) {
+    public AdminController(AccountAdminService admin, UserService users, TotpService totp,
+                           ObjectProvider<ClientRegistrationRepository> clientRegistrations,
+                           @Value("${itinerary.google-login.enabled:false}") boolean googleLogin) {
         this.admin = admin;
         this.users = users;
         this.totp = totp;
+        this.clientRegistrations = clientRegistrations;
+        this.googleLogin = googleLogin;
     }
 
     /** 管理員專用登入頁:只有 Email + 密碼,沒有 Google 登入。 */
@@ -47,6 +56,7 @@ public class AdminController {
         model.addAttribute("roles", UserRole.values());
         model.addAttribute("minPassword", AccountAdminService.MIN_PASSWORD);
         model.addAttribute("totpEnabled", totp.isEnabled(me.getUserId()));
+        model.addAttribute("googleEnabled", googleLogin && clientRegistrations.getIfAvailable() != null);
         return "admin-users";
     }
 
@@ -66,7 +76,14 @@ public class AdminController {
         return "redirect:/admin/users";
     }
 
-    /** 管理員自己的介面顏色(管理員沒有 /settings 頁)。 */
+    /** 管理員自己的介面設定頁(管理員沒有 /settings 頁);跟帳號管理分開。表單用 ThemeAdvice 放進 model 的 theme。 */
+    @GetMapping("/admin/theme")
+    String themePage(@AuthenticationPrincipal ItineraryPrincipal me, Model model) {
+        model.addAttribute("me", me);
+        return "admin-theme";
+    }
+
+    /** 儲存後停留在介面設定頁。 */
     @PostMapping("/admin/theme")
     String theme(@AuthenticationPrincipal ItineraryPrincipal me, @RequestParam(required = false) String accent,
                  @RequestParam String mode, RedirectAttributes redirect) {
@@ -76,7 +93,7 @@ public class AdminController {
         } catch (IllegalArgumentException e) {
             redirect.addFlashAttribute("error", e.getMessage());
         }
-        return "redirect:/admin/users";
+        return "redirect:/admin/theme";
     }
 
     @PostMapping("/admin/users/{id}/role")

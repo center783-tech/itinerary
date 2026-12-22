@@ -57,6 +57,10 @@ class AdminTwoFactorRequiredTest {
 
         mvc.perform(get("/admin/users").session(session)).andExpect(redirectedUrl("/admin/security"));
         mvc.perform(get("/admin").session(session)).andExpect(redirectedUrl("/admin/security"));
+        // 介面設定頁也要先完成雙重驗證才能進(只有安全設定頁例外)
+        mvc.perform(get("/admin/theme").session(session)).andExpect(redirectedUrl("/admin/security"));
+        mvc.perform(post("/admin/theme").session(session).with(csrf()).param("accent", "#9333ea").param("mode", "light"))
+                .andExpect(redirectedUrl("/admin/security"));
         mvc.perform(post("/admin/users").session(session).with(csrf()).param("email", "x@example.com")
                 .param("displayName", "x").param("role", "MEMBER")).andExpect(redirectedUrl("/admin/security"));
         mvc.perform(get("/admin/security").session(session)).andExpect(status().isOk());

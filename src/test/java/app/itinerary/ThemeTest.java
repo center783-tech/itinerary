@@ -113,12 +113,34 @@ class ThemeTest {
         TestAccounts.create(accountService, "theme.t3@example.com", "主題管理員", UserRole.ADMIN);
         MockHttpSession admin = login("/admin/login", "theme.t3@example.com");
 
-        assertThat(body("/admin/users", admin)).contains("介面顏色").contains("action=\"/admin/theme\"");
+        // 介面設定是獨立的一頁,不在帳號管理頁裡;兩頁用頂列的連結互相切換
+        String settings = body("/admin/theme", admin);
+        assertThat(settings).contains("介面設定").contains("介面顏色").contains("action=\"/admin/theme\"")
+                .contains("href=\"/admin/users\"").contains("href=\"/admin/security\"");
+        // 帳號管理頁不再有顏色表單(layout 的註解裡也有「介面顏色」四個字,所以檢查表單本身)
+        assertThat(body("/admin/users", admin)).doesNotContain("id=\"theme-accent\"")
+                .doesNotContain("action=\"/admin/theme\"").contains("href=\"/admin/theme\"");
+        assertThat(settings).contains("id=\"theme-accent\"");
+        // 儲存後停留在介面設定頁(不是跳回帳號管理)
         mvc.perform(post("/admin/theme").session(admin).with(csrf()).param("accent", "#9333ea").param("mode", "light"))
+                .andExpect(redirectedUrl("/admin/theme"))
                 .andExpect(flash().attribute("message", "已儲存介面顏色"));
+        assertThat(body("/admin/theme", admin)).contains(":root{--accent:#9333ea;--on-accent:#ffffff;color-scheme:light}");
         assertThat(body("/admin/users", admin)).contains(":root{--accent:#9333ea;--on-accent:#ffffff;color-scheme:light}");
         mvc.perform(post("/admin/theme").session(admin).with(csrf()).param("accent", "bad").param("mode", "light"))
+                .andExpect(redirectedUrl("/admin/theme"))
                 .andExpect(flash().attribute("error", "顏色格式不正確"));
+    }
+
+    @Test
+    void theAdminThemePageIsForAdminsOnly() throws Exception {
+        TestAccounts.create(accountService, "theme.t4@example.com", "一般建立者", UserRole.CREATOR);
+        MockHttpSession creator = login("/login", "theme.t4@example.com");
+
+        mvc.perform(get("/admin/theme")).andExpect(redirectedUrl("/admin/login"));
+        mvc.perform(get("/admin/theme").session(creator)).andExpect(redirectedUrl("/admin/login"));
+        mvc.perform(post("/admin/theme").session(creator).with(csrf()).param("accent", "#9333ea").param("mode", "light"))
+                .andExpect(redirectedUrl("/admin/login"));
     }
 
     @Test

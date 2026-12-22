@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!-- 管理後台共用的頂列:帳號管理、介面設定、安全設定三頁用同一組導覽,active 是目前這頁('users'、'theme'、'security')。
+     需要 model 裡有 me(目前登入的管理員)。 -->
+<header class="topbar" th:fragment="bar(active)">
+    <strong><a th:href="@{/admin/users}">Itinerary 管理</a></strong>
+    <nav class="topnav" aria-label="管理選單">
+        <a th:href="@{/admin/users}" th:attr="aria-current=${active == 'users'} ? 'page' : null">帳號管理</a>
+        <a th:href="@{/admin/theme}" th:attr="aria-current=${active == 'theme'} ? 'page' : null">介面設定</a>
+        <a th:href="@{/admin/security}" th:attr="aria-current=${active == 'security'} ? 'page' : null">安全設定</a>
+    </nav>
+    <span class="who" th:text="${me.displayName}">名稱</span>
+    <form method="post" th:action="@{/admin/logout}"><button type="submit" class="link">登出</button></form>
+</header>
+</body>
+</html>
