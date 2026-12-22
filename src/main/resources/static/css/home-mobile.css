@@ -12,10 +12,10 @@
 
   .m-bar { display: flex; align-items: center; gap: 2px; position: sticky; top: 0; z-index: 20;
            height: 56px; box-sizing: border-box; padding: 0 6px; padding-top: env(safe-area-inset-top);
-           background: Canvas; border-bottom: 1px solid #8884; }
+           background: var(--surface); border-bottom: 1px solid var(--line); }
   .m-icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0;
             border: 0; border-radius: 50%; background: none; color: inherit; font-size: 26px; line-height: 1; text-decoration: none; cursor: pointer; }
-  .m-icon:active, .m-icon:focus-visible { background: #8883; }
+  .m-icon:active, .m-icon:focus-visible { background: var(--surface-2); }
   .m-title { flex: 1; min-width: 0; margin: 0 4px; font-size: 19px; font-weight: 500;
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* 今天按鈕:像 Google 日曆的小日曆圖示,裡面寫今天幾號 */
@@ -28,7 +28,7 @@
   /* 抽屜:平常藏在左邊畫面外,按選單按鈕滑出來 */
   aside.drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: min(300px, 84vw); box-sizing: border-box;
                  padding: 0 12px 24px 0; overflow-y: auto; overscroll-behavior: contain;
-                 background: Canvas; border: 0; box-shadow: 0 0 24px #0005;
+                 background: var(--surface); border: 0; box-shadow: 0 0 24px #0005;
                  transform: translateX(-105%); transition: transform .22s ease; visibility: hidden; }
   aside.drawer.open { transform: none; visibility: visible; }
   .drawer-backdrop { display: block; position: fixed; inset: 0; z-index: 30; background: #0006; }
@@ -38,7 +38,7 @@
   aside.drawer > :not(.drawer-views) { margin-left: 16px; }
   .drawer-head { display: flex; align-items: center; justify-content: space-between;
                  padding: calc(10px + env(safe-area-inset-top)) 0 10px; font-size: 20px; }
-  .drawer-views { display: grid; margin: 4px 0 12px; padding-bottom: 12px; border-bottom: 1px solid #8884; }
+  .drawer-views { display: grid; margin: 4px 0 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
   .drawer-views a { display: flex; align-items: center; gap: 22px; height: 48px; padding-left: 20px;
                     border-radius: 0 24px 24px 0; color: inherit; text-decoration: none; font-size: 16px; }
   .drawer-views a.active { background: color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }
@@ -46,7 +46,7 @@
   aside.drawer .calendars { gap: 0; }
   aside.drawer .calendars li { min-height: 44px; }
   aside.drawer .calendars input[type=checkbox] { width: 20px; height: 20px; }
-  .drawer-links { display: grid; margin-top: 18px; padding-top: 10px; border-top: 1px solid #8884; }
+  .drawer-links { display: grid; margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
   .drawer-links a, .drawer-links button.link { display: flex; align-items: center; min-height: 44px; color: inherit;
                                                text-decoration: none; font-size: 15px; text-align: left; }
   .drawer-links form { display: block; }

@@ -4,7 +4,7 @@
  * 刻意「不快取任何登入後的頁面」:行程是私人資料,快取在共用的裝置上可能被下一個使用者看到。
  * 只快取不含個人資料的靜態檔案(樣式、圖示、離線頁)。
  */
-var VERSION = 'v1';
+var VERSION = 'v2';
 var STATIC_CACHE = 'itinerary-static-' + VERSION;
 var PRECACHE = ['/offline.html', '/css/app.css', '/icons/icon-192.png'];
 

@@ -1,8 +1,8 @@
 /* 設定頁:四個功能的標題按鈕(2 × 2 格),點了才展開下面對應的區塊 */
 .settings-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; }
 .settings-tile { display: grid; gap: 4px; align-content: center; min-height: 72px; padding: 12px 14px; text-align: left;
-                 background: none; color: inherit; border: 1px solid #8886; border-radius: 12px; font-size: 16px; }
-.settings-tile span { color: var(--muted); font-size: 13px; }
+                 background: var(--surface); color: inherit; box-shadow: var(--shadow-sm); border: 1px solid var(--line-strong); border-radius: 16px; font-size: 16px; }
+.settings-tile span { color: var(--muted); font-size: 13px; font-weight: 400; }
 .settings-tile:hover, .settings-tile:focus-visible { border-color: var(--accent); }
 .settings-tile[aria-expanded=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .settings-tile[aria-expanded=true] span { color: inherit; opacity: .85; }
