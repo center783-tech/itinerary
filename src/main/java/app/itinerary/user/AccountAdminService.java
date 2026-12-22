@@ -4,6 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,6 +24,10 @@ public class AccountAdminService {
 
     private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
     public static final int MIN_PASSWORD = 8;
+    /** 帳號管理每頁幾筆。 */
+    public static final int PAGE_SIZE = 20;
+    /** 搜尋字串最多幾個字。 */
+    public static final int MAX_QUERY = 100;
 
     private final AppUserRepository users;
     private final UserService userService;
@@ -37,9 +45,35 @@ public class AccountAdminService {
     }
 
     @Transactional(readOnly = true)
-    public List<AppUser> list(Long adminId) {
+    public Page<AppUser> page(Long adminId, String query, int page) {
         requireAdmin(adminId);
-        return users.findAllByOrderByIdAsc();
+        String q = cleanQuery(query);
+        Pageable wanted = PageRequest.of(Math.max(page, 1) - 1, PAGE_SIZE, Sort.by("id"));
+        Page<AppUser> result = fetch(q, wanted);
+        // 頁碼超過最後一頁(例如網址亂改、或剛停用了最後一頁唯一的帳號):改給最後一頁,不要顯示空白
+        if (result.getContent().isEmpty() && result.getTotalPages() > 0 && wanted.getPageNumber() >= result.getTotalPages()) {
+            result = fetch(q, wanted.withPage(result.getTotalPages() - 1));
+        }
+        return result;
+    }
+
+    /** 搜尋字串:去掉前後空白、最多 {@value #MAX_QUERY} 字;空白代表不搜尋。 */
+    public static String cleanQuery(String query) {
+        if (query == null) {
+            return "";
+        }
+        String q = query.strip();
+        return q.length() > MAX_QUERY ? q.substring(0, MAX_QUERY) : q;
+    }
+
+    private Page<AppUser> fetch(String q, Pageable pageable) {
+        return q.isEmpty() ? users.findAll(pageable) : users.search(likePattern(q), pageable);
+    }
+
+    /** 「部分字串、不分大小寫」的 LIKE 條件。使用者輸入的 % _ 要照字面比對,所以用 ! 跳脫。 */
+    static String likePattern(String q) {
+        String escaped = q.toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return "%" + escaped + "%";
     }
 
     /** 新增帳號。密碼留空代表只用 Google 登入(Google 的 Email 要和這裡填的一樣)。 */

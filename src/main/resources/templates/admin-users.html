@@ -25,12 +25,29 @@
                             th:selected="${draftRole != null ? r == draftRole : r.name() == 'MEMBER'}">層級</option>
                 </select>
             </label>
+            <input type="hidden" name="q" th:value="${q}">
+            <input type="hidden" name="page" th:value="${currentPage}">
             <button type="submit">新增</button>
         </form>
     </section>
 
     <section>
         <h2>所有帳號</h2>
+        <!-- 搜尋在伺服器端(資料庫)做:名稱或 Email 的部分字串、不分大小寫;換頁會帶著搜尋條件 -->
+        <form method="get" th:action="@{/admin/users}" class="inline-form account-search" role="search">
+            <label>搜尋帳號
+                <input type="search" name="q" th:value="${q}" maxlength="100" placeholder="名稱或 Email 的一部分">
+            </label>
+            <button type="submit">搜尋</button>
+            <a th:if="${q != null}" class="button ghost" th:href="@{/admin/users}">清除搜尋</a>
+        </form>
+        <p class="muted account-summary" th:if="${accounts.totalElements > 0}"
+           th:text="(${q != null} ? '符合「' + ${q} + '」的帳號共 ' : '共 ') + ${accounts.totalElements} + ' 個'
+                    + (${accounts.totalPages > 1} ? ',第 ' + ${currentPage} + ' / ' + ${accounts.totalPages} + ' 頁' : '')">共 0 個</p>
+        <p class="notice" th:if="${accounts.totalElements == 0 and q != null}">
+            找不到名稱或 Email 含有「<span th:text="${q}">關鍵字</span>」的帳號。
+            <a th:href="@{/admin/users}">清除搜尋</a>,看全部帳號。
+        </p>
         <ul class="rows admin-users">
             <li th:each="u : ${users}" th:classappend="${u.enabled} ? '' : 'disabled'">
                 <span>
@@ -47,6 +64,8 @@
                         <select name="role" aria-label="層級" th:attr="data-original-role=${u.role.name()}">
                             <option th:each="r : ${roles}" th:if="${r.name() != 'ADMIN' or u.role == r}" th:value="${r}" th:text="${r.label}" th:selected="${r == u.role}">層級</option>
                         </select>
+                        <input type="hidden" name="q" th:value="${q}">
+                        <input type="hidden" name="page" th:value="${currentPage}">
                         <button type="submit" class="link">變更</button>
                     </form>
                     <!-- 編輯按鈕開啟彈出視窗(原生 dialog),在裡面修改 Email 或重設密碼 -->
@@ -60,6 +79,8 @@
                             <label>Email
                                 <input type="email" name="email" required maxlength="255" th:value="${u.email}">
                             </label>
+                            <input type="hidden" name="q" th:value="${q}">
+                            <input type="hidden" name="page" th:value="${currentPage}">
                             <div class="actions">
                                 <button type="submit">儲存 Email</button>
                             </div>
@@ -75,6 +96,8 @@
                                        autocomplete="new-password" placeholder="再輸入一次新密碼"
                                        oninput="this.setCustomValidity('')">
                             </label>
+                            <input type="hidden" name="q" th:value="${q}">
+                            <input type="hidden" name="page" th:value="${currentPage}">
                             <div class="actions">
                                 <button type="submit">重設密碼</button>
                             </div>
@@ -86,22 +109,45 @@
                     <form th:if="${u.id != me.userId and u.totpEnabled}" method="post"
                           th:action="@{/admin/users/{id}/totp-reset(id=${u.id})}"
                           onsubmit="return confirm('確定重設這位管理員的雙重驗證?對方下次進後台必須重新設定,設定完成前無法使用後台。')">
+                        <input type="hidden" name="q" th:value="${q}">
+                        <input type="hidden" name="page" th:value="${currentPage}">
                         <button type="submit" class="link danger-text">重設雙重驗證</button>
                     </form>
                     <form th:if="${u.id != me.userId and u.enabled}" method="post"
                           th:action="@{/admin/users/{id}/enabled(id=${u.id})}"
                           onsubmit="return confirm('確定停用這個帳號?對方會立刻被登出。')">
                         <input type="hidden" name="enabled" value="false">
+                        <input type="hidden" name="q" th:value="${q}">
+                        <input type="hidden" name="page" th:value="${currentPage}">
                         <button type="submit" class="link danger-text">停用</button>
                     </form>
                     <form th:if="${u.id != me.userId and !u.enabled}" method="post"
                           th:action="@{/admin/users/{id}/enabled(id=${u.id})}">
                         <input type="hidden" name="enabled" value="true">
+                        <input type="hidden" name="q" th:value="${q}">
+                        <input type="hidden" name="page" th:value="${currentPage}">
                         <button type="submit" class="link">啟用</button>
                     </form>
                 </span>
             </li>
         </ul>
+
+        <!-- 分頁:上一頁、頁碼(太多頁時中間用「…」)、下一頁;連結都帶著搜尋條件 -->
+        <nav class="pager account-pager" th:if="${accounts.totalPages > 1}" aria-label="帳號分頁">
+            <!-- 沒搜尋時 q 是 null,Thymeleaf 仍會輸出空的 q=,所以兩種網址分開寫 -->
+            <a class="pager-step" th:if="${accounts.hasPrevious()}"
+               th:href="${q != null} ? @{/admin/users(q=${q},page=${currentPage - 1})} : @{/admin/users(page=${currentPage - 1})}">‹ 上一頁</a>
+            <span class="pager-step off" th:unless="${accounts.hasPrevious()}" aria-disabled="true">‹ 上一頁</span>
+            <th:block th:each="n : ${pageLinks}">
+                <span class="pager-gap" th:if="${n == null}" aria-hidden="true">…</span>
+                <a class="pager-btn" th:if="${n != null}" th:text="${n}"
+                   th:href="${q != null} ? @{/admin/users(q=${q},page=${n})} : @{/admin/users(page=${n})}"
+                   th:attr="aria-current=${n == currentPage} ? 'page' : null,aria-label='第 ' + ${n} + ' 頁'">1</a>
+            </th:block>
+            <a class="pager-step" th:if="${accounts.hasNext()}"
+               th:href="${q != null} ? @{/admin/users(q=${q},page=${currentPage + 1})} : @{/admin/users(page=${currentPage + 1})}">下一頁 ›</a>
+            <span class="pager-step off" th:unless="${accounts.hasNext()}" aria-disabled="true">下一頁 ›</span>
+        </nav>
     </section>
 </main>
 <script th:src="@{/js/admin-role-dirty.js}" defer></script>

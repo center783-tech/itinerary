@@ -66,7 +66,8 @@ class AdminFlowTest {
         TestAccounts.create(accountService, "admin.role-member@example.com", "角色一般", UserRole.MEMBER);
         TestAccounts.create(accountService, "admin.role-creator@example.com", "角色建立者", UserRole.CREATOR);
 
-        String body = body("/admin/users", admin);
+        // 帳號清單有分頁(每頁 20 筆),用搜尋把這兩個帳號找出來,不管測試資料庫裡已有多少帳號
+        String body = body("/admin/users?q=admin.role-", admin);
         assertThat(body).contains("data-original-role=\"MEMBER\"")
                 .contains("data-original-role=\"CREATOR\"")
                 .contains("/js/admin-role-dirty.js");
@@ -85,7 +86,7 @@ class AdminFlowTest {
         MockHttpSession admin = account("admin.a1@example.com", "管理員一", UserRole.ADMIN);
         MockHttpSession creator = account("admin.a1.creator@example.com", "建立者一", UserRole.CREATOR);
 
-        assertThat(body("/admin/users", admin)).contains("帳號管理").contains("admin.a1.creator@example.com")
+        assertThat(body("/admin/users?q=admin.a1.creator", admin)).contains("帳號管理").contains("admin.a1.creator@example.com")
                 .contains("密碼").doesNotContain("只用 Google 登入就留空");
         // 一般使用者的登入在後台等於沒登入,會被帶去管理員登入頁
         mvc.perform(get("/admin/users").session(creator)).andExpect(redirectedUrl("/admin/login"));
@@ -203,7 +204,7 @@ class AdminFlowTest {
         AppUser created = users.findByEmailIgnoreCase("admin.a3.google@example.com").orElseThrow();
         assertThat(created.getPasswordHash()).isNull();
         assertThat(created.getRole()).isEqualTo(UserRole.CREATOR);
-        assertThat(body("/admin/users", admin)).contains("只用 Google");
+        assertThat(body("/admin/users?q=admin.a3.google", admin)).contains("只用 Google");
 
         // 伺服器不讓人在後台升成管理員(其他管理員那列仍會顯示他目前的層級)
         mvc.perform(post("/admin/users/" + created.getId() + "/role").session(admin).with(csrf()).param("role", "ADMIN"))
