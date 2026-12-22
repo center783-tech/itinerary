@@ -27,4 +27,8 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from AppUser u where u.id = :id")
     Optional<AppUser> findByIdForUpdate(@Param("id") Long id);
+
+    /** 只讀密碼雜湊這一欄,不把使用者實體載入(之後還要用 findByIdForUpdate 鎖住並讀最新的資料)。 */
+    @Query("select u.passwordHash from AppUser u where u.id = :id")
+    Optional<String> passwordHashOf(@Param("id") Long id);
 }

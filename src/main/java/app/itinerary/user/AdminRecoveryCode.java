@@ -34,6 +34,6 @@ public class AdminRecoveryCode {
         this.codeHash = codeHash;
     }
 
+    public Long getId() { return id; }
     public String getCodeHash() { return codeHash; }
-    public void markUsed(Instant when) { this.usedAt = when; }
 }

@@ -76,18 +76,24 @@ public class TotpService {
      */
     @Transactional(noRollbackFor = IllegalArgumentException.class)
     public List<String> regenerateRecoveryCodes(Long adminId, String password, String code) {
-        // 這裡也會用掉一次性碼,同樣要鎖住那一列(見 verify)
+        // 密碼與復原碼的 bcrypt 比對很慢,先在鎖外做完(見 verify)。密碼雜湊用只讀欄位的查詢拿,
+        // 不先載入使用者實體,否則下面鎖住時拿到的會是這個交易裡快取的舊資料。
+        String passwordHash = users.passwordHashOf(adminId).orElse(null);
+        boolean passwordOk = passwordHash != null
+                && passwordEncoder.matches(password == null ? "" : password, passwordHash);
+        Long recoveryId = matchingRecoveryCode(adminId, code);
+
+        // 這裡也會用掉一次性碼,同樣要鎖住那一列
         AppUser user = users.findByIdForUpdate(adminId)
                 .filter(u -> u.isEnabled() && u.getRole() == UserRole.ADMIN)
                 .orElseThrow(TotpService::notFound);
         if (!user.isTotpEnabled()) {
             throw new IllegalArgumentException("雙重驗證尚未啟用");
         }
-        if (user.getPasswordHash() == null
-                || !passwordEncoder.matches(password == null ? "" : password, user.getPasswordHash())) {
+        if (!passwordOk) {
             throw new IllegalArgumentException("密碼不正確");
         }
-        Result result = check(user, code);
+        Result result = check(user, code, recoveryId);
         if (result == Result.LOCKED) {
             throw new IllegalArgumentException("驗證失敗次數過多,請稍後再試");
         }
@@ -112,15 +118,20 @@ public class TotpService {
     /** 登入第二步:驗證 6 位數字或一組復原碼。 */
     @Transactional
     public Result verify(Long userId, String input) {
+        // 復原碼的 bcrypt 比對(最多 10 組、每組幾十毫秒)在鎖外做,只找出是哪一組;
+        // 鎖住的時間只做便宜的檢查與更新。不然同時送出的請求得排隊等前一個做完一長串 bcrypt,
+        // 會讓管理員自己的登入跟著等到逾時。
+        Long recoveryId = matchingRecoveryCode(userId, input);
         // 鎖住這一列:同一個帳號的驗證依序進行,一次性碼才不會被並行重放
         AppUser user = users.findByIdForUpdate(userId).orElse(null);
         if (user == null || !user.isEnabled() || user.getRole() != UserRole.ADMIN || !user.isTotpEnabled()) {
             return Result.WRONG;
         }
-        return check(user, input);
+        return check(user, input, recoveryId);
     }
 
-    private Result check(AppUser user, String input) {
+    /** 已鎖住 {@code user} 那一列時呼叫。{@code recoveryId} 是鎖外比對到的復原碼(沒有就是 null)。 */
+    private Result check(AppUser user, String input, Long recoveryId) {
         Instant now = clock.instant();
         if (user.getTotpLockedUntil() != null && user.getTotpLockedUntil().isAfter(now)) {
             return Result.LOCKED;
@@ -132,7 +143,8 @@ public class TotpService {
             user.setTotpLastStep(step);
             ok = true;
         } else {
-            ok = useRecoveryCode(user, input, now);
+            // 條件式更新:只有這組還沒被用過才會改到一列,並行送出同一組也只有一個成功
+            ok = recoveryId != null && recoveryCodes.markUsedIfUnused(recoveryId, user.getId(), now) == 1;
         }
         if (ok) {
             user.resetTotpFailures();
@@ -141,18 +153,18 @@ public class TotpService {
         return user.recordTotpFailure(MAX_FAILURES, now.plus(LOCK)) ? Result.LOCKED : Result.WRONG;
     }
 
-    private boolean useRecoveryCode(AppUser user, String input, Instant now) {
+    /** 找出輸入的是哪一組尚未使用的復原碼(bcrypt 比對,慢,不要在鎖住時呼叫);不是復原碼就回 null。 */
+    private Long matchingRecoveryCode(Long userId, String input) {
         String normalized = input == null ? "" : input.replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
         if (normalized.length() != RECOVERY_LENGTH) {
-            return false;
+            return null;
         }
-        for (AdminRecoveryCode code : recoveryCodes.findByUserIdAndUsedAtIsNull(user.getId())) {
+        for (AdminRecoveryCode code : recoveryCodes.findByUserIdAndUsedAtIsNull(userId)) {
             if (passwordEncoder.matches(normalized, code.getCodeHash())) {
-                code.markUsed(now);
-                return true;
+                return code.getId();
             }
         }
-        return false;
+        return null;
     }
 
     private List<String> newRecoveryCodes(Long userId) {
