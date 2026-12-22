@@ -232,6 +232,8 @@ a.pager-btn:hover, a.pager-btn:focus-visible { background: var(--accent); border
 .admin-users { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 .admin-users li { flex-direction: column; align-items: stretch; justify-content: flex-start; }
 .admin-users li.disabled > span:first-child { opacity: .6; }
+.admin-users li.role-dirty { background: light-dark(color-mix(in srgb, var(--muted) 18%, var(--surface)), color-mix(in srgb, var(--muted) 24%, var(--surface)));
+                             border-color: var(--line-strong); }
 .admin-users .row-actions { flex-wrap: wrap; }
 .admin-users .row-actions form { display: flex; gap: 6px; align-items: center; }
 .password-form { display: grid; gap: 12px; max-width: 360px; margin-bottom: 8px; }

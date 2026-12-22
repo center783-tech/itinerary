@@ -61,6 +61,26 @@ class AdminFlowTest {
     }
 
     @Test
+    void roleDropdownMarksOnlyAnUnsavedCardAsDirty() throws Exception {
+        MockHttpSession admin = account("admin.role-dirty@example.com", "角色管理員", UserRole.ADMIN);
+        TestAccounts.create(accountService, "admin.role-member@example.com", "角色一般", UserRole.MEMBER);
+        TestAccounts.create(accountService, "admin.role-creator@example.com", "角色建立者", UserRole.CREATOR);
+
+        String body = body("/admin/users", admin);
+        assertThat(body).contains("data-original-role=\"MEMBER\"")
+                .contains("data-original-role=\"CREATOR\"")
+                .contains("/js/admin-role-dirty.js");
+
+        String script = mvc.perform(get("/js/admin-role-dirty.js")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(script).contains("role-dirty").contains("pageshow").contains("select.value !== select.dataset.originalRole");
+
+        String css = mvc.perform(get("/css/app.css")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(css).contains(".admin-users li.role-dirty").contains("light-dark");
+    }
+
+    @Test
     void onlyAdminsSeeTheBackOffice() throws Exception {
         MockHttpSession admin = account("admin.a1@example.com", "管理員一", UserRole.ADMIN);
         MockHttpSession creator = account("admin.a1.creator@example.com", "建立者一", UserRole.CREATOR);
