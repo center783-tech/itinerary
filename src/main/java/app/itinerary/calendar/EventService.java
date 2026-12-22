@@ -42,6 +42,15 @@ public class EventService {
         }
     }
 
+    /** 預約產生的活動標題開頭的「預約:」(半形或全形冒號、後面的空白一起去掉)。 */
+    private static final java.util.regex.Pattern BOOKING_PREFIX = java.util.regex.Pattern.compile("^預約[:：]\\s*");
+
+    /** 只有標題真的以「預約:」開頭才去掉;去掉後變空白就保留原標題,畫面上不會出現沒有名字的項目。 */
+    public static String withoutBookingPrefix(String title) {
+        String stripped = BOOKING_PREFIX.matcher(title).replaceFirst("");
+        return stripped.isBlank() ? title : stripped;
+    }
+
     private static final String BOOKING_EVENT_LOCKED = "這是預約產生的活動,不能直接修改或刪除,請到預約頁取消預約";
 
     /**
@@ -50,6 +59,19 @@ public class EventService {
      */
     @Transactional(readOnly = true)
     public List<Occurrence> occurrences(Long userId, LocalDate firstDay, LocalDate lastDay) {
+        return occurrences(userId, firstDay, lastDay, false);
+    }
+
+    /**
+     * 給日曆畫面用的場次:預約產生的活動標題去掉開頭的「預約:」,只留活動標題。
+     * 資料庫裡存的標題不變,提醒推播、ICS 訂閱與通知(用 {@link #occurrences})仍是原本的標題。
+     */
+    @Transactional(readOnly = true)
+    public List<Occurrence> calendarOccurrences(Long userId, LocalDate firstDay, LocalDate lastDay) {
+        return occurrences(userId, firstDay, lastDay, true);
+    }
+
+    private List<Occurrence> occurrences(Long userId, LocalDate firstDay, LocalDate lastDay, boolean calendarView) {
         Map<Long, CalendarMember> visible = new HashMap<>();
         for (CalendarMember m : members.findCalendarListForUser(userId)) {
             if (m.isVisible()) {
@@ -79,7 +101,9 @@ public class EventService {
                         event.getId(),
                         event.getCalendar().getId(),
                         event.getCalendar().getName(),
-                        busyOnly ? "忙碌" : event.getTitle(),
+                        busyOnly ? "忙碌"
+                                : calendarView && bookingEvents.contains(event.getId())
+                                        ? withoutBookingPrefix(event.getTitle()) : event.getTitle(),
                         busyOnly ? null : event.getLocation(),
                         member.getDisplayColor(),
                         event.isAllDay(),

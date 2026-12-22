@@ -228,8 +228,9 @@ public class BookingService {
         Map<Long, String> custom = pageColors(userId);
         List<Occurrence> result = new ArrayList<>();
         for (Booking b : found.values()) {
+            // 日曆上只留名字:預約頁主人看預約者姓名,預約者看預約頁名稱(不再有開頭的「預約:」)。
             String title = managed.contains(b.getPage().getId())
-                    ? "預約:" + b.getBookerName() : "預約:" + b.getPage().getTitle();
+                    ? b.getBookerName() : b.getPage().getTitle();
             result.add(new Occurrence(
                     b.getEventId(), null, "預約", title, null,
                     custom.getOrDefault(b.getPage().getId(), BOOKING_ENTRY_COLOR),

@@ -128,6 +128,15 @@ class BookingServiceTest {
     }
 
     @Test
+    void theBookingPrefixIsOnlyRemovedFromTheStart() {
+        assertThat(EventService.withoutBookingPrefix("預約:小華")).isEqualTo("小華");
+        assertThat(EventService.withoutBookingPrefix("預約： 小華")).isEqualTo("小華");
+        assertThat(EventService.withoutBookingPrefix("週會預約:小華")).isEqualTo("週會預約:小華");
+        assertThat(EventService.withoutBookingPrefix("預約")).isEqualTo("預約");
+        assertThat(EventService.withoutBookingPrefix("預約:")).isEqualTo("預約:");
+    }
+
+    @Test
     void bookingCreatesAnEventAndTakesTheSlot() {
         BookingPage page = newPage("b5@example.com");
 
@@ -141,6 +150,9 @@ class BookingServiceTest {
             assertThat(o.start().toLocalTime()).isEqualTo(LocalTime.of(9, 0));
             assertThat(o.end().toLocalTime()).isEqualTo(LocalTime.of(10, 0));
         });
+        // 日曆畫面用的場次只留名字;提醒與通知用的 occurrences(上面)仍是存在資料庫裡的原標題。
+        assertThat(events.calendarOccurrences(owner.getId(), TUESDAY, TUESDAY)).singleElement()
+                .satisfies(o -> assertThat(o.title()).isEqualTo("小華"));
         assertThat(startTimes(page, TUESDAY)).containsExactly(LocalTime.of(10, 0), LocalTime.of(11, 0));
         assertThatThrownBy(() -> bookings.book(page.getSlug(), TUESDAY.atTime(9, 0), "別人", "b@example.com", null))
                 .isInstanceOf(BookingService.SlotUnavailableException.class);

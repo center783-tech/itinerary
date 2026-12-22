@@ -80,7 +80,7 @@ public class HomeController {
 
         // 一筆預約在日曆上可能有兩個項目:行事曆上的預約活動(唯讀,左邊「行事曆」的勾選控制)
         // 與「預約的活動」(可查看、取消,左邊「預約頁」的勾選控制),兩邊都勾選就都會出現。
-        List<Occurrence> occurrences = new ArrayList<>(eventService.occurrences(principal.getUserId(), first, last));
+        List<Occurrence> occurrences = new ArrayList<>(eventService.calendarOccurrences(principal.getUserId(), first, last));
         occurrences.addAll(bookingService.bookingOccurrences(principal.getUserId(), first, last));
         occurrences.sort(java.util.Comparator.comparing(Occurrence::allDay).reversed()
                 .thenComparing(o -> o.start().toInstant())

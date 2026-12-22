@@ -173,7 +173,8 @@ class SharingBookingFlowTest {
 
         // 主人的日曆上出現這筆預約,主人的管理頁列出它,主人也看得到預約完成頁。
         mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
-                .andExpect(content().string(containsString("預約:小華")));
+                .andExpect(content().string(containsString("小華")))
+                .andExpect(content().string(not(containsString("預約:小華"))));
         mvc.perform(get(pageUrl).session(owner)).andExpect(content().string(containsString("flow.book.guest@example.com")));
         mvc.perform(get(bookedUrl).session(owner)).andExpect(status().isOk());
         // 別人就算拿到網址也看不到、取消不了。
@@ -189,7 +190,8 @@ class SharingBookingFlowTest {
         mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", TOMORROW + "T10:00"))
                 .andExpect(redirectedUrl("/book/" + slug));
         mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
-                .andExpect(content().string(containsString("預約:小華")));
+                .andExpect(content().string(containsString("小華")))
+                .andExpect(content().string(not(containsString("預約:小華"))));
 
         // 同一時段第二個人預約:被擋下並回到預約頁;他可以改約別的時段。
         mvc.perform(post("/book/" + slug).session(late).with(csrf()).param("start", startParam))
@@ -202,7 +204,7 @@ class SharingBookingFlowTest {
                 .andExpect(status().isOk()).andExpect(content().string(containsString("預約已取消")));
         mvc.perform(get(bookedUrl).session(guest)).andExpect(status().isNotFound());
         mvc.perform(get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()))
-                .andExpect(content().string(not(containsString("預約:小華"))));
+                .andExpect(content().string(not(containsString("小華"))));
         mvc.perform(post("/book/" + slug).session(guest).with(csrf()).param("start", TOMORROW + "T10:00"))
                 .andExpect(redirectedUrlPattern("/booked/*"));
     }
@@ -228,25 +230,26 @@ class SharingBookingFlowTest {
 
         // 還沒預約:預約者的日曆上沒有。
         mvc.perform(get("/").session(guest).param("view", "day").param("date", TOMORROW.toString()))
-                .andExpect(content().string(not(containsString("預約:我的預約測試頁"))));
+                .andExpect(content().string(not(containsString("href=\"/booked/"))));
 
         String bookedUrl = mvc.perform(post("/book/" + slug).session(guest).with(csrf())
                         .param("start", TOMORROW + "T09:00"))
                 .andExpect(redirectedUrlPattern("/booked/*")).andReturn().getResponse().getRedirectedUrl();
 
-        // 預約者:只有一筆「預約的活動」(預約:預約頁名稱),連到自己的預約頁可查看與取消;
+        // 預約者:只有一筆「預約的活動」(標題就是預約頁名稱,沒有「預約:」前綴),連到自己的預約頁可查看與取消;
         // 看不到主人行事曆上的活動內容(不是那個行事曆的成員)。
         String html = body(mvc, get("/").session(guest).param("view", "day").param("date", TOMORROW.toString()));
-        org.assertj.core.api.Assertions.assertThat(html).contains("預約:我的預約測試頁").contains("href=\"" + bookedUrl + "\"")
-                .doesNotContain("預約:預約的人");
+        org.assertj.core.api.Assertions.assertThat(html).contains("我的預約測試頁").contains("href=\"" + bookedUrl + "\"")
+                .doesNotContain("預約:我的預約測試頁").doesNotContain("預約:預約的人");
         org.assertj.core.api.Assertions.assertThat(bookingEntries(html)).isEqualTo(1);
         org.assertj.core.api.Assertions.assertThat(calendarEntries(html)).isZero();
         mvc.perform(get("/").session(guest).param("view", "month").param("date", TOMORROW.toString()))
-                .andExpect(content().string(containsString("預約:我的預約測試頁")));
+                .andExpect(content().string(containsString("href=\"" + bookedUrl + "\"")));
 
-        // 預約頁主人:同一筆預約有兩個項目 —— 行事曆上的活動(唯讀)與預約的活動(可取消),都標「預約:預約者姓名」。
+        // 預約頁主人:同一筆預約有兩個項目 —— 行事曆上的活動(唯讀)與預約的活動(可取消),都只標預約者姓名(沒有「預約:」前綴)。
         String ownerHtml = body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()));
-        org.assertj.core.api.Assertions.assertThat(ownerHtml).contains("預約:預約的人").doesNotContain("預約:我的預約測試頁");
+        org.assertj.core.api.Assertions.assertThat(ownerHtml).contains("預約的人").doesNotContain("預約:預約的人")
+                .doesNotContain("預約:我的預約測試頁");
         org.assertj.core.api.Assertions.assertThat(calendarEntries(ownerHtml)).isEqualTo(1);
         org.assertj.core.api.Assertions.assertThat(bookingEntries(ownerHtml)).isEqualTo(1);
 
@@ -306,9 +309,9 @@ class SharingBookingFlowTest {
         // 預約取消後,兩個項目都消失。
         mvc.perform(post(bookedUrl + "/cancel").session(guest).with(csrf())).andExpect(status().isOk());
         mvc.perform(get("/").session(guest).param("view", "day").param("date", TOMORROW.toString()))
-                .andExpect(content().string(not(containsString("預約:我的預約測試頁"))));
+                .andExpect(content().string(not(containsString("href=\"/booked/"))));
         String afterCancel = body(mvc, get("/").session(owner).param("view", "day").param("date", TOMORROW.toString()));
-        org.assertj.core.api.Assertions.assertThat(afterCancel).doesNotContain("預約:預約的人");
+        org.assertj.core.api.Assertions.assertThat(afterCancel).doesNotContain("預約的人").doesNotContain("預約:預約的人");
     }
 
     @Test
