@@ -32,6 +32,11 @@
                 <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 9.5h18M3 14.5h18M9 4v16M15 4v16" stroke="currentColor" stroke-width="1.6"/></svg>月</a>
         </nav>
         <a class="button" th:if="${canCreate}" th:href="@{/events/new(date=${date})}">+ 新增活動</a>
+        <!-- 活動搜尋:桌面在側欄,手機在抽屜選單裡(同一個 aside) -->
+        <form method="get" th:action="@{/search}" class="side-search" role="search">
+            <input type="search" name="q" maxlength="100" placeholder="搜尋活動" aria-label="搜尋活動">
+            <button type="submit" class="ghost">搜尋</button>
+        </form>
         <a class="notice-link" th:if="${invitationCount > 0}" th:href="@{/calendars}"
            th:text="'你有 ' + ${invitationCount} + ' 個行事曆邀請'">邀請</a>
         <h2>我的行事曆</h2>
@@ -405,6 +410,20 @@
                 window.location.href = (dx < 0 ? next : prev).href;
             }
         }, { passive: true });
+    })();
+</script>
+<script>
+    // 從搜尋結果來的(?open=/events/數字 或 /booked/代號):日曆畫好之後直接打開那個活動的視窗。
+    // 只點頁面上本來就有的連結,所以看不到的活動不會被打開。
+    (function () {
+        var open = new URLSearchParams(window.location.search).get('open');
+        if (!open || !/^\/(events\/\d+|booked\/[A-Za-z0-9_-]+)$/.test(open)) {
+            return;
+        }
+        var link = document.querySelector('a[href="' + open + '"]');
+        if (link) {
+            link.click();
+        }
     })();
 </script>
 </body>

@@ -346,3 +346,45 @@ input[type=color]::-moz-color-swatch { border: 0; border-radius: var(--r-sm); }
 .topbar > a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; border-radius: 999px; }
 .topbar > a:hover { background: var(--surface-2); }
 .topnav a[aria-current=page] { background: var(--surface-2); font-weight: 600; }
+
+/* ---- 帳號管理:搜尋與分頁 ---- */
+.account-search { margin-bottom: 8px; }
+.account-search label { flex: 1 1 260px; }
+.account-search input[type=search] { width: 100%; }
+.account-summary { margin: 4px 0 12px; font-variant-numeric: tabular-nums; }
+.account-pager { flex-wrap: wrap; gap: 8px; }
+.pager-btn[aria-current=page] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.pager .pager-btn { font-size: 15px; font-variant-numeric: tabular-nums; }
+.pager-step { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong);
+              border-radius: 999px; color: inherit; text-decoration: none; font-size: 15px; white-space: nowrap; }
+a.pager-step:hover, a.pager-step:focus-visible { background: var(--surface-2); }
+.pager-step.off { opacity: .4; }
+.pager-gap { min-width: 20px; text-align: center; color: var(--muted); }
+/* .page 裡的連結預設是連結色;分頁按鈕要維持一般文字色,目前頁用主題色底配 --on-accent 字 */
+.page a.pager-btn, .page a.pager-step { color: inherit; }
+.page a.pager-btn[aria-current=page] { color: var(--on-accent); }
+
+/* ---- 日曆搜尋 ---- */
+.side-search { display: flex; gap: 6px; margin: 8px 0 4px; }
+.side-search input { flex: 1; min-width: 0; min-height: 40px; padding: 8px 12px; font-size: 15px; }
+.side-search button { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.event-search { margin-bottom: 12px; }
+.event-search label { flex: 1 1 260px; }
+.event-search input[type=search] { width: 100%; }
+.search-summary { margin: 4px 0 12px; font-variant-numeric: tabular-nums; }
+.search-hits li { padding: 0; }
+.search-hits li.past { opacity: .72; }
+.page a.hit { display: flex; gap: 16px; align-items: center; width: 100%; padding: 12px 16px; color: inherit; text-decoration: none;
+              border-radius: 16px; min-height: 56px; }
+.page a.hit:hover, .page a.hit:focus-visible { background: var(--surface-2); }
+.hit-when { display: grid; flex: none; width: 128px; font-variant-numeric: tabular-nums; }
+.hit-date { font-weight: 600; }
+.hit-time { color: var(--muted); font-size: 14px; }
+.hit-body { display: grid; gap: 2px; min-width: 0; }
+.hit-title { display: flex; align-items: center; gap: 8px; font-weight: 600; overflow-wrap: anywhere; }
+.hit-title .swatch { flex: none; }
+.hit-meta { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .page a.hit { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .hit-when { display: flex; gap: 10px; width: auto; }
+}

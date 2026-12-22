@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('搜尋活動')}"></head>
+<body>
+<header th:replace="~{chips :: topbar}"></header>
+<main class="page">
+    <h1>搜尋活動</h1>
+    <form method="get" th:action="@{/search}" class="inline-form event-search" role="search">
+        <label>關鍵字
+            <input type="search" name="q" th:value="${q}" maxlength="100" placeholder="標題、地點或說明的一部分" autofocus>
+        </label>
+        <button type="submit">搜尋</button>
+    </form>
+
+    <p class="muted" th:if="${q.isEmpty()}">可以搜尋你看得到的行事曆上的活動,以及你的預約。點結果會跳到那一天並打開活動。</p>
+
+    <th:block th:unless="${q.isEmpty()}">
+        <p class="notice" th:if="${results.isEmpty()}">
+            找不到標題、地點或說明含有「<span th:text="${q}">關鍵字</span>」的活動。
+        </p>
+        <p class="muted search-summary" th:unless="${results.isEmpty()}"
+           th:text="'符合「' + ${q} + '」的活動 ' + ${results.size()} + ' 筆' + (${truncated} ? '(只列出前 ' + ${results.size()} + ' 筆,請輸入更精確的關鍵字)' : '')">結果</p>
+        <!-- 重複的活動只列一筆:顯示今天之後最近的一場(已經結束的顯示最後一場) -->
+        <ul class="rows search-hits" th:unless="${results.isEmpty()}">
+            <li th:each="o : ${results}" th:with="past=${!o.end.toInstant().isAfter(now)}" th:classappend="${past} ? 'past'">
+                <a class="hit" th:href="@{/(view='day',date=${#temporals.format(o.start, 'yyyy-MM-dd')},open=${o.link != null ? o.link : '/events/' + o.eventId})}">
+                    <span class="hit-when">
+                        <span class="hit-date" th:text="${#temporals.format(o.start, 'yyyy/MM/dd(E)')}">2026/12/23(週三)</span>
+                        <span class="hit-time" th:text="${o.allDay} ? '全天' : ${#temporals.format(o.start, 'HH:mm')} + '–' + ${#temporals.format(o.end, 'HH:mm')}">10:00–11:00</span>
+                    </span>
+                    <span class="hit-body">
+                        <span class="hit-title"><span class="swatch" th:style="'background:' + ${o.color}"></span><span th:text="${o.title}">標題</span></span>
+                        <span class="muted hit-meta" th:text="${o.calendarName}
+                              + (${o.location != null and !o.location.isBlank()} ? ' · ' + ${o.location} : '')
+                              + (${o.recurring} ? (${past} ? ' · 重複活動(已結束,這是最後一次)' : ' · 重複活動(這是下一次)') : '')
+                              + (${past and !o.recurring} ? ' · 已結束' : '')">行事曆 · 地點</span>
+                    </span>
+                </a>
+            </li>
+        </ul>
+    </th:block>
+
+    <p><a th:href="@{/}">‹ 回日曆</a></p>
+</main>
+</body>
+</html>

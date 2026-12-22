@@ -51,6 +51,13 @@ public class EventService {
         return stripped.isBlank() ? title : stripped;
     }
 
+    /** 搜尋最多回幾筆;資料庫先多抓一些,因為預約活動去掉「預約:」後可能就不符合了。 */
+    public static final int MAX_SEARCH_RESULTS = 50;
+    private static final int SEARCH_FETCH = 200;
+    /** 重複活動往後找下一場的範圍;找不到(已經結束)就往前找最後一場。 */
+    private static final long SEARCH_AHEAD_DAYS = 2 * 366;
+    private static final long SEARCH_BACK_DAYS = 5 * 366;
+
     private static final String BOOKING_EVENT_LOCKED = "這是預約產生的活動,不能直接修改或刪除,請到預約頁取消預約";
 
     /**
@@ -69,6 +76,85 @@ public class EventService {
     @Transactional(readOnly = true)
     public List<Occurrence> calendarOccurrences(Long userId, LocalDate firstDay, LocalDate lastDay) {
         return occurrences(userId, firstDay, lastDay, true);
+    }
+
+    /**
+     * 日曆搜尋:登入者是成員的行事曆上,標題、地點或說明含有 {@code query} 的活動(部分字串、不分大小寫,
+     * 在資料庫比對)。「只看忙碌時段」的行事曆不搜:搜得到與否就會洩漏內容。
+     * 每個活動回一個代表場次:不重複的就是那一場;重複的取今天之後最近的一場,已經結束的取最後一場。
+     * 預約活動的標題照日曆畫面的規則去掉「預約:」,比對也用去掉之後的文字(搜「預約」不會因為前綴而符合)。
+     * 排序:還沒結束的依時間由近到遠,已經結束的排在後面、由新到舊。畫面最多顯示 {@value #MAX_SEARCH_RESULTS} 筆。
+     */
+    @Transactional(readOnly = true)
+    public List<Occurrence> search(Long userId, String query) {
+        String q = query == null ? "" : query.strip().toLowerCase(java.util.Locale.ROOT);
+        if (q.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, CalendarMember> searchable = new HashMap<>();
+        for (CalendarMember m : members.findCalendarListForUser(userId)) {
+            if (m.getRole() != CalendarRole.FREE_BUSY) {
+                searchable.put(m.getCalendar().getId(), m);
+            }
+        }
+        if (searchable.isEmpty()) {
+            return List.of();
+        }
+        List<Event> found = events.search(searchable.keySet(), likePattern(q),
+                org.springframework.data.domain.PageRequest.of(0, SEARCH_FETCH));
+        java.util.Set<Long> bookingEvents = found.isEmpty() ? java.util.Set.of()
+                : new java.util.HashSet<>(events.bookingEventIds(found.stream().map(Event::getId).toList()));
+        Instant now = clock.instant();
+        List<Occurrence> result = new ArrayList<>();
+        for (Event event : found) {
+            boolean booking = bookingEvents.contains(event.getId());
+            String title = booking ? withoutBookingPrefix(event.getTitle()) : event.getTitle();
+            if (!containsIgnoreCase(title, q) && !containsIgnoreCase(event.getLocation(), q)
+                    && !containsIgnoreCase(event.getDescription(), q)) {
+                continue;
+            }
+            EventExpander.Span span = representative(event, now);
+            if (span == null) {
+                continue;
+            }
+            CalendarMember member = searchable.get(event.getCalendar().getId());
+            result.add(new Occurrence(event.getId(), event.getCalendar().getId(), event.getCalendar().getName(),
+                    title, event.getLocation(), member.getDisplayColor(), event.isAllDay(),
+                    span.start().withZoneSameInstant(zone), span.end().withZoneSameInstant(zone),
+                    event.isRecurring(), member.getRole().canEditEvents() && !booking, false));
+        }
+        // 不在這裡截斷:呼叫端還會合併預約的活動,合併後再取前 MAX_SEARCH_RESULTS 筆
+        result.sort(searchOrder(now));
+        return result;
+    }
+
+    /** 搜尋結果的順序:還沒結束的在前(由近到遠),已經結束的在後(由新到舊)。預約項目合併時也用這個。 */
+    public static Comparator<Occurrence> searchOrder(Instant now) {
+        return Comparator.<Occurrence, Boolean>comparing(o -> !o.end().toInstant().isAfter(now))
+                .thenComparing((a, b) -> a.end().toInstant().isAfter(now)
+                        ? a.start().compareTo(b.start()) : b.start().compareTo(a.start()));
+    }
+
+    /** 重複活動要顯示哪一場:今天之後(含正在進行)最近的一場;都沒有就是最後一場。 */
+    private static EventExpander.Span representative(Event event, Instant now) {
+        if (!event.isRecurring()) {
+            return new EventExpander.Span(event.getStartAt().atZone(event.zone()), event.getEndAt().atZone(event.zone()));
+        }
+        List<EventExpander.Span> ahead = EventExpander.expand(event, now, now.plus(java.time.Duration.ofDays(SEARCH_AHEAD_DAYS)));
+        if (!ahead.isEmpty()) {
+            return ahead.get(0);
+        }
+        List<EventExpander.Span> past = EventExpander.expand(event, now.minus(java.time.Duration.ofDays(SEARCH_BACK_DAYS)), now);
+        return past.isEmpty() ? null : past.get(past.size() - 1);
+    }
+
+    public static boolean containsIgnoreCase(String text, String lowerQuery) {
+        return text != null && text.toLowerCase(java.util.Locale.ROOT).contains(lowerQuery);
+    }
+
+    /** 「部分字串、不分大小寫」的 LIKE 條件;使用者輸入的 % _ 照字面比對,用 ! 跳脫(MySQL 字串會吃掉反斜線)。 */
+    private static String likePattern(String lowerQuery) {
+        return "%" + lowerQuery.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     private List<Occurrence> occurrences(Long userId, LocalDate firstDay, LocalDate lastDay, boolean calendarView) {

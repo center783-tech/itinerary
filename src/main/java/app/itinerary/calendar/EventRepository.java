@@ -3,6 +3,7 @@ package app.itinerary.calendar;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -27,6 +28,20 @@ public interface EventRepository extends JpaRepository<Event, Long> {
               and (e.recurrenceFreq <> app.itinerary.calendar.RecurrenceFreq.NONE or e.endAt > :from)
             """)
     List<Event> findCandidates(Collection<Long> calendarIds, Instant from, Instant to);
+
+    /**
+     * 日曆搜尋:這些行事曆上,標題、地點或說明含有 {@code pattern} 的活動(呼叫端已轉小寫、用 ! 跳脫 % _ !)。
+     * 重複活動只有一筆,由呼叫端挑要顯示哪一場。
+     */
+    @Query("""
+            select e from Event e join fetch e.calendar
+            where e.calendar.id in :calendarIds
+              and (lower(e.title) like :pattern escape '!'
+                   or lower(coalesce(e.location, '')) like :pattern escape '!'
+                   or lower(coalesce(e.description, '')) like :pattern escape '!')
+            order by e.startAt desc
+            """)
+    List<Event> search(Collection<Long> calendarIds, String pattern, Pageable pageable);
 
     /** 這些行事曆上的全部活動(含已經過去的),給 ICS 訂閱用;重複活動只有一筆,由訂閱端自己展開。 */
     @Query("select e from Event e join fetch e.calendar where e.calendar.id in :calendarIds order by e.id")
