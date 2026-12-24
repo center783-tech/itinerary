@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # 讓 deploy-home.yml 先跑同一套測試,通過才建映像與部署。
+  workflow_call:
+
+# 測試只需要讀程式碼。這個工作流程永遠只用 GitHub 提供的主機(ubuntu-latest),不用家裡的 runner。
+permissions:
+  contents: read
 
 jobs:
   test:

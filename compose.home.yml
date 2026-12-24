@@ -1,0 +1,10 @@
+# 家裡伺服器自動部署用:疊在 docker-compose.yml 之上,讓 app 改用 GitHub Actions 建好、推到 GHCR 的映像檔。
+# 由 .github/workflows/deploy-home.yml 在伺服器的 self-hosted runner 上執行:
+#   docker compose -p itinerary --project-directory ~/itinerary \
+#     -f docker-compose.yml -f compose.home.yml up -d --no-build --no-deps app
+# -p itinerary 與 --project-directory 沿用伺服器上既有的專案名稱、.env 與資料庫 volume(itinerary_db-data),不會換出空資料庫。
+# 資料庫(db)的設定完全沿用 docker-compose.yml,這個檔案不改它。
+services:
+  app:
+    # 部署時指定 ghcr.io/center783-tech/itinerary:<commit SHA>;退回時指定部署前留下的映像檔。
+    image: ${ITINERARY_IMAGE:-ghcr.io/center783-tech/itinerary:latest}

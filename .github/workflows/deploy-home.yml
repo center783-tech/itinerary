@@ -1,0 +1,189 @@
+name: Deploy to home server
+
+# 推到 main(或在 Actions 頁面手動執行)時:先跑測試 → 在 GitHub 的主機建映像推到 GHCR
+# → 家裡伺服器的 self-hosted runner 拉下來、只重啟 app、做健康檢查,失敗就退回前一版。
+#
+# 安全:這個 repo 是公開的,家裡的 runner 絕對不能跑到別人送來的程式。
+#   - 只有 push 到 main 與手動執行會觸發,沒有 pull_request / pull_request_target。
+#   - 部署工作只用 itinerary 專屬的標籤 itinerary-home,並綁定 environment itinerary-home(在 GitHub 設定成只允許 main)。
+#   - 權限預設全關,每個工作只開需要的。
+#   - repository variable ITINERARY_DEPLOY_ENABLED 不是 true 時整個略過(runner 還沒裝好時不會一直排隊)。
+# 設定步驟見 LAPTOP.md「自動部署」。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: itinerary-home-deploy
+  cancel-in-progress: false
+
+env:
+  IMAGE_REPO: ghcr.io/center783-tech/itinerary
+
+defaults:
+  run:
+    shell: bash   # 等於 bash -eo pipefail:任何一行或管線中間失敗都會停下
+
+jobs:
+  test:
+    name: Test
+    if: >-
+      vars.ITINERARY_DEPLOY_ENABLED == 'true'
+      && github.repository == 'center783-tech/itinerary'
+      && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  build:
+    name: Build and push image
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE_REPO }}:${{ github.sha }}
+            ${{ env.IMAGE_REPO }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy on home server
+    needs: build
+    runs-on: [self-hosted, linux, itinerary-home]
+    timeout-minutes: 20
+    environment: itinerary-home
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NEW_IMAGE: ghcr.io/center783-tech/itinerary:${{ github.sha }}
+      # 伺服器上既有的 clone(有 .env)。沒設定 repository variable ITINERARY_DIR 時用 ~/itinerary。
+      ITINERARY_DIR_VAR: ${{ vars.ITINERARY_DIR }}
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check the existing site
+        run: |
+          dir="${ITINERARY_DIR_VAR:-$HOME/itinerary}"
+          test -f "$dir/.env" || { echo "找不到 $dir/.env"; exit 1; }
+          # 沿用既有的專案名稱與 .env(--project-directory),資料庫 volume 才會是原本的 itinerary_db-data。
+          args="-p itinerary --project-directory $dir -f $GITHUB_WORKSPACE/docker-compose.yml -f $GITHUB_WORKSPACE/compose.home.yml"
+          echo "ITINERARY_DIR=$dir" >> "$GITHUB_ENV"
+          echo "COMPOSE_ARGS=$args" >> "$GITHUB_ENV"
+          # 不允許換出空資料庫:原本的 volume 與正在跑的 db 都必須存在。
+          docker volume inspect itinerary_db-data > /dev/null || { echo "找不到 volume itinerary_db-data,停止部署"; exit 1; }
+          db=$(docker compose $args ps -q db)
+          test -n "$db" || { echo "itinerary 的 db 沒在跑,停止部署"; exit 1; }
+          test "$(docker inspect --format '{{.State.Health.Status}}' "$db")" = healthy || { echo "db 不是 healthy,停止部署"; exit 1; }
+          # 健康檢查網址:.env 的 APP_PORT(例如 127.0.0.1:8090)
+          port=$(grep -E '^APP_PORT=' "$dir/.env" | tail -1 | cut -d= -f2- | tr -d '"'"'"' \r')
+          case "$port" in *:*) ;; "") port=127.0.0.1:8080 ;; *) port=127.0.0.1:$port ;; esac
+          echo "HEALTH_URL=http://$port/login" >> "$GITHUB_ENV"
+          # GHCR 登入資料放在這次工作專用的暫存資料夾,不碰伺服器上其他程式(carwash)的 docker 登入。
+          cfg="$RUNNER_TEMP/docker-config"
+          mkdir -p "$cfg"
+          if [ -d "$HOME/.docker/cli-plugins" ]; then ln -sfn "$HOME/.docker/cli-plugins" "$cfg/cli-plugins"; fi
+          echo "DOCKER_CONFIG=$cfg" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Keep the current version and back up the database
+        run: |
+          cid=$(docker compose $COMPOSE_ARGS ps -q app)
+          if [ -n "$cid" ]; then
+            docker tag "$(docker inspect --format '{{.Image}}' "$cid")" itinerary-app:before-deploy
+            echo "PREV_IMAGE=itinerary-app:before-deploy" >> "$GITHUB_ENV"
+            echo "目前版本已標記為 itinerary-app:before-deploy"
+          fi
+          mkdir -p "$ITINERARY_DIR/backups"
+          f="$ITINERARY_DIR/backups/predeploy-$(date +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}.sql.gz"
+          docker compose $COMPOSE_ARGS exec -T db sh -c 'mysqldump --single-transaction --routines -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' | gzip > "$f"
+          chmod 600 "$f"
+          test "$(gunzip -c "$f" | head -c 100 | wc -c)" -gt 0 || { rm -f "$f"; echo "備份失敗,停止部署"; exit 1; }
+          echo "部署前備份:$f"
+          # 部署前備份只留最近 5 份(每日備份 itinerary-*.sql.gz 不受影響)。
+          ls -1t "$ITINERARY_DIR"/backups/predeploy-*.sql.gz | tail -n +6 | xargs -r rm -f
+
+      - name: Pull and start the new version
+        run: |
+          ITINERARY_IMAGE="$NEW_IMAGE" docker compose $COMPOSE_ARGS pull app
+          # app 同時有 build 設定,拉不到時 compose 可能只警告;這裡確定真的拉到了。
+          docker image inspect "$NEW_IMAGE" > /dev/null || { echo "拉不到 $NEW_IMAGE"; exit 1; }
+          # --no-deps:只重建 app,不碰 db;--no-build:用剛拉下來的映像檔。
+          ITINERARY_IMAGE="$NEW_IMAGE" docker compose $COMPOSE_ARGS up -d --no-build --no-deps app
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)
+            echo "[$i/60] $HEALTH_URL → $code"
+            if [ "$code" = 200 ]; then exit 0; fi
+            sleep 5
+          done
+          docker compose $COMPOSE_ARGS logs --tail 100 app
+          echo "新版本 5 分鐘內沒有正常回應"
+          exit 1
+
+      - name: Roll back to the previous version
+        if: failure() && env.PREV_IMAGE != ''
+        run: |
+          echo "退回 $PREV_IMAGE"
+          ITINERARY_IMAGE="$PREV_IMAGE" docker compose $COMPOSE_ARGS up -d --no-build --no-deps app
+          for i in $(seq 1 60); do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' "$HEALTH_URL" || true)" = 200 ]; then
+              echo "::warning::部署失敗,已退回前一版並正常回應。若新版本已改資料庫結構,要用 backups/predeploy-* 手動還原(見 LAPTOP.md)。"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::退回後仍沒有正常回應,請到伺服器檢查"
+          exit 1
+
+      - name: Remove old images
+        if: success()
+        run: |
+          # 只清 itinerary 自己的舊映像檔,保留最近 3 個;不做全域 prune,不碰 carwash。
+          docker images "$IMAGE_REPO" --format '{{.Repository}}:{{.Tag}}' | grep -v ':latest$' | tail -n +4 | xargs -r docker rmi || true
+
+      - name: Log out of GHCR
+        if: always()
+        run: |
+          docker logout ghcr.io || true
+          rm -rf "$RUNNER_TEMP/docker-config"

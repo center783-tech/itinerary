@@ -341,7 +341,115 @@ grep -E '^HandleLidSwitch' /etc/systemd/logind.conf   # 筆電合蓋:應為 igno
 
 ---
 
+## 自動部署(第二個 self-hosted runner,選用)
+
+做完上面 1~11 步、網站手動跑得起來之後才做。做好後,**推到 `main` 且測試通過**就會自動更新伺服器上的 Itinerary:
+
+```
+推到 main ─> GitHub 主機跑測試 ─> GitHub 主機建映像,推到 GHCR(ghcr.io/center783-tech/itinerary)
+          ─> 家裡伺服器的 itinerary runner:留下目前版本 → 備份資料庫 → 拉新映像 → 只重啟 app
+          ─> 健康檢查(/login 回 200),5 分鐘內沒好就自動退回前一版
+```
+
+- 只重啟 `app`,**不碰 db、不碰 carwash**;沿用 `~/itinerary` 的 `.env`、專案名稱 `itinerary` 與 volume `itinerary_db-data`。找不到這個 volume 或 db 沒在跑,就直接停止,不會換出空資料庫。
+- 每次部署前把資料庫備份成 `~/itinerary/backups/predeploy-*.sql.gz`(留最近 5 份)。
+- 設定檔:[`.github/workflows/deploy-home.yml`](.github/workflows/deploy-home.yml)、[`compose.home.yml`](compose.home.yml)。
+
+### 公開 repo 的風險(先看懂再裝)
+
+self-hosted runner 會在你的伺服器上執行 GitHub 送來的工作。runner 所在的帳號屬於 `docker` 群組,**等於擁有整台伺服器的權限**,carwash 的資料也在同一台。
+這個 repo 是公開的,任何人都能送 Pull Request,而 PR 裡可以**新增工作流程**來指定你的 runner。所以:
+
+- `deploy-home.yml` 只在 push 到 `main` 與手動執行時觸發,`ci.yml` 的 PR 測試只用 GitHub 的主機。
+- 下面「GitHub 設定」第 1 項一定要做:外部的人送的 PR,工作流程要你按核准才會跑。
+- **PR 有改到 `.github/` 資料夾的,不要按核准,也不要合併**,除非你看懂每一行。
+- runner 只用 itinerary 專屬的標籤 `itinerary-home`,和 carwash 的 runner 分開。
+
+### GitHub 設定(在瀏覽器,repo 的 Settings)
+
+1. **Actions → General**:
+   - 「Fork pull request workflows from outside collaborators」選 **Require approval for all outside collaborators**。
+   - 「Workflow permissions」選 **Read repository contents and packages permissions**(預設唯讀,工作流程自己會開需要的權限)。
+2. **Environments → New environment**,名稱 `itinerary-home`:
+   - 「Deployment branches and tags」選 **Selected branches and tags**,加 `main`。只有 main 能部署到家裡。
+   - (選用)「Required reviewers」加自己:每次部署要你按一下才會進行。
+3. **Secrets and variables → Actions → Variables 分頁 → New repository variable**:
+   - `ITINERARY_DEPLOY_ENABLED` = `false`(先關著;runner 裝好才改 `true`)。沒有這個變數或不是 `true` 時,整個部署會被略過,不會卡在排隊。
+   - (選用)`ITINERARY_DIR`:伺服器上 clone 的完整路徑。不設就是 `~/itinerary`。
+4. **Actions → Runners → New self-hosted runner**,選 Linux、x64。這頁會給你下載指令和一次性的 token,下一步要用。
+
+### 在伺服器上安裝第二個 runner
+
+**另開一個資料夾,不要用 carwash 的 runner 資料夾。**用 SSH 連進伺服器,用平常的帳號(就是 clone `~/itinerary` 的帳號)執行:
+
+```bash
+mkdir -p ~/actions-runner-itinerary && cd ~/actions-runner-itinerary
+# 貼上 GitHub 頁面「Download」區塊的 curl 與 tar 兩行(版本號以頁面為準)
+```
+
+設定(把 `<頁面上的token>` 換成 GitHub 頁面「Configure」區塊裡的 token):
+
+```bash
+./config.sh --url https://github.com/center783-tech/itinerary \
+  --token <頁面上的token> \
+  --name itinerary-home --labels itinerary-home --work _work --unattended
+```
+
+裝成開機自動啟動的服務:
+
+```bash
+sudo ./svc.sh install "$USER"
+sudo ./svc.sh start
+sudo ./svc.sh status                                         # 要看到 active (running)
+systemctl list-units --type=service | grep actions.runner     # 兩個 runner:carwash 的和 itinerary 的
+```
+
+回 GitHub 的 Actions → Runners,`itinerary-home` 要顯示 **Idle**(綠點),標籤有 `self-hosted`、`Linux`、`itinerary-home`。
+
+讓手動操作也用 GHCR 的映像檔(不然手動 `docker compose up` 會改回在伺服器上自己建):
+
+```bash
+cd ~/itinerary
+git pull                                       # 拿到 compose.home.yml
+echo 'COMPOSE_FILE=docker-compose.yml:compose.home.yml' >> .env
+```
+
+### 第一次部署
+
+1. GitHub 的 repository variable `ITINERARY_DEPLOY_ENABLED` 改成 `true`。
+2. Actions → **Deploy to home server** → Run workflow → 分支選 `main` → Run。
+3. 看三個工作:Test、Build and push image(在 GitHub 主機)、Deploy on home server(在你的伺服器)都要綠色。
+4. 在伺服器上:`carwash_check`,以及第 8 步的 curl。
+
+### GHCR 套件可見性
+
+第一次建置後,映像檔會出現在 GitHub 個人頁面的 Packages 分頁(名稱 `itinerary`),**預設是 Private**。
+
+- **維持 Private**:可以。部署工作會用 GitHub 自動給的 token 登入拉取(套件已經連結到這個 repo)。
+- **改成 Public**(Package settings → Change visibility):別人可以下載這個映像檔。映像檔裡只有程式,`.env`、密碼、資料庫都不在裡面,程式碼本來也是公開的;好處是拉取不用登入。
+
+不管哪一種,在 Package settings → **Manage Actions access** 確認 `itinerary` 這個 repo 有存取權。
+
+### 暫停、退回、移除
+
+- **暫停自動部署**:把 `ITINERARY_DEPLOY_ENABLED` 改成 `false`。網站照常運作。
+- **手動退回到部署前的版本**(自動退回失敗時):
+  ```bash
+  cd ~/itinerary
+  ITINERARY_IMAGE=itinerary-app:before-deploy docker compose up -d --no-build --no-deps app
+  ```
+  如果新版本改了資料庫結構(GitHub 上部署紀錄或 `docker compose logs app` 有 `Migrating schema`),還要還原部署前的備份:`sh deploy/restore.sh backups/predeploy-日期-版本.sql.gz`。
+- **移除 runner**:
+  ```bash
+  cd ~/actions-runner-itinerary
+  sudo ./svc.sh stop && sudo ./svc.sh uninstall
+  ./config.sh remove --token <Runners 頁面移除時給的token>
+  ```
+  再把 `ITINERARY_DEPLOY_ENABLED` 改成 `false`。carwash 的 runner 不受影響。
+
 ## 之後:更新 Itinerary
+
+裝了自動部署的話,推到 `main` 就會自動更新,不用做下面這段。沒裝的話手動:
 
 ```bash
 cd ~/itinerary
