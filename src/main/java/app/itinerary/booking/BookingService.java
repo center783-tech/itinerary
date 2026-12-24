@@ -459,7 +459,8 @@ public class BookingService {
         if (from.isAfter(to)) {
             return List.of();
         }
-        Instant earliest = clock.instant().plus(Duration.ofHours(page.getNoticeHours()));
+        Instant now = clock.instant();
+        Instant earliest = now.plus(Duration.ofHours(page.getNoticeHours()));
 
         // 主人所有看得到的行事曆上「有時間」的活動都算忙碌(含只能看忙碌時段的行事曆)。
         // 全天活動不擋預約:它常是提醒或假日標記,擋掉整天通常不是主人要的。
@@ -474,7 +475,8 @@ public class BookingService {
             for (TimeRange window : pointsOn(page, day)) {
                 ZonedDateTime start = day.atTime(window.start()).atZone(zone);
                 ZonedDateTime end = day.atTime(window.end()).atZone(zone);
-                if (start.toInstant().isBefore(earliest)) {
+                // 開始時間已到或已過的不開放(提前通知設 0 也一樣),還要符合提前通知時間。
+                if (!start.toInstant().isAfter(now) || start.toInstant().isBefore(earliest)) {
                     continue;
                 }
                 boolean clashesWithEvent = busy.stream().anyMatch(o -> overlaps(

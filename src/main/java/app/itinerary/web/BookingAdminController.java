@@ -195,9 +195,12 @@ public class BookingAdminController {
         model.addAttribute("calendars", events.editableCalendars(principal.getUserId()));
         model.addAttribute("baseUrl", baseUrl());
         // 每週模式的每個星期旁邊,列出「最多開放幾天」範圍內預計會有的日期(用表單目前的天數,改了會跟著變)。
-        model.addAttribute("weekdayDates",
-                BookingPageForm.weekdayDates(LocalDate.now(clock.withZone(zone)), form.getDaysAhead()));
-        model.addAttribute("today", LocalDate.now(clock.withZone(zone)));
+        // 今天的預約點開始時間都過了,今天就不列(預約者也已經約不到)。
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(clock.withZone(zone));
+        model.addAttribute("weekdayDates", BookingPageForm.weekdayDates(
+                now.toLocalDate(), now.toLocalTime(), form.getDaysAhead(), form.getDays()));
+        model.addAttribute("today", now.toLocalDate());
+        model.addAttribute("nowTime", now.toLocalTime().withSecond(0).withNano(0).toString());
         model.addAttribute("modes", ScheduleMode.values());
         return "booking-form";
     }

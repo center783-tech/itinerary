@@ -216,4 +216,45 @@ class BookingPageFormTest {
         assertThat(nine.summary()).endsWith(" …");
         assertThat(nine.full()).doesNotContain("…").endsWith(" 2/13");
     }
+
+    /** 週四(第 4 個)勾選、設定這些開始時間的 7 個星期設定。 */
+    private static List<BookingPageForm.DayRow> thursdayAt(LocalTime... starts) {
+        List<BookingPageForm.DayRow> week = new java.util.ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            week.add(new BookingPageForm.DayRow());
+        }
+        BookingPageForm.DayRow thursday = week.get(3);
+        thursday.setEnabled(true);
+        thursday.setCount(starts.length);
+        for (LocalTime start : starts) {
+            BookingPageForm.Range r = new BookingPageForm.Range();
+            r.setStart(start);
+            r.setEnd(start.plusHours(1));
+            thursday.getRanges().add(r);
+        }
+        return week;
+    }
+
+    @Test
+    void todayIsLeftOutOnceEveryPointOfTheDayHasStarted() {
+        LocalDate thursday = LocalDate.of(2026, 12, 24); // 週四
+
+        // 現在 10:30,週四只有 09:00 那一格:今天約不到了,只列下週起。
+        assertThat(BookingPageForm.weekdayDates(thursday, LocalTime.of(10, 30), 14, thursdayAt(LocalTime.of(9, 0)))
+                .get(3).summary()).isEqualTo("日期 12/31, 1/7");
+        // 正好 09:00 也算已開始。
+        assertThat(BookingPageForm.weekdayDates(thursday, LocalTime.of(9, 0), 14, thursdayAt(LocalTime.of(9, 0)))
+                .get(3).summary()).isEqualTo("日期 12/31, 1/7");
+        // 還有 14:00 那格沒過:今天保留。
+        assertThat(BookingPageForm.weekdayDates(thursday, LocalTime.of(10, 30), 14,
+                thursdayAt(LocalTime.of(9, 0), LocalTime.of(14, 0))).get(3).summary()).isEqualTo("日期 12/24, 12/31, 1/7");
+        // 早上 08:00 還沒到 09:00:今天保留。
+        assertThat(BookingPageForm.weekdayDates(thursday, LocalTime.of(8, 0), 14, thursdayAt(LocalTime.of(9, 0)))
+                .get(3).summary()).isEqualTo("日期 12/24, 12/31, 1/7");
+        // 其他星期不受影響;今天沒勾選的星期照舊列出今天。
+        assertThat(BookingPageForm.weekdayDates(thursday, LocalTime.of(10, 30), 14, thursdayAt(LocalTime.of(9, 0)))
+                .get(4).summary()).isEqualTo("日期 12/25, 1/1");
+        assertThat(BookingPageForm.weekdayDates(thursday, LocalTime.of(23, 0), 14, thursdayAt())
+                .get(3).summary()).isEqualTo("日期 12/24, 12/31, 1/7");
+    }
 }

@@ -100,6 +100,31 @@ class BookingServiceTest {
     }
 
     @Test
+    void slotsThatAlreadyStartedAreNeitherOfferedNorBookableEvenWithoutNotice() {
+        owner = users.register("past0@example.com", "secret-pass", "主人", UserRole.CREATOR);
+        calendarId = calendars.calendarList(owner.getId()).getFirst().getCalendar().getId();
+        // 週一 08–09、09–10、10–11,不需提前通知;現在是週一 09:00(台北)。
+        List<BookingWindow> monday = IntStream.of(8, 9, 10)
+                .mapToObj(h -> new BookingWindow(1, LocalTime.of(h, 0), LocalTime.of(h + 1, 0))).toList();
+        BookingPage page = bookings.createPage(owner.getId(),
+                new PageCommand(calendarId, "諮詢", null, 0, 14, true, monday));
+
+        // 08:00 已過、09:00 正好開始,都不再開放;10:00 和下週一照常。
+        assertThat(startTimes(page, MONDAY)).containsExactly(LocalTime.of(10, 0));
+        assertThat(startTimes(page, MONDAY.plusDays(7)))
+                .containsExactly(LocalTime.of(8, 0), LocalTime.of(9, 0), LocalTime.of(10, 0));
+
+        // 後端也擋:直接送出已開始的時段會被拒絕,登入帳號預約也一樣。
+        for (LocalDateTime started : List.of(MONDAY.atTime(8, 0), MONDAY.atTime(9, 0))) {
+            assertThatThrownBy(() -> bookings.book(page.getSlug(), started, "訪客", "g@example.com", null))
+                    .as(started.toString()).isInstanceOf(BookingService.SlotUnavailableException.class);
+            assertThatThrownBy(() -> bookings.bookForUser(page.getSlug(), started, owner.getId(), null))
+                    .as(started.toString()).isInstanceOf(BookingService.SlotUnavailableException.class);
+        }
+        assertThat(bookings.book(page.getSlug(), MONDAY.atTime(10, 0), "訪客", "g@example.com", null)).isNotNull();
+    }
+
+    @Test
     void slotsOutsideTheOpenRangeAreNotOffered() {
         BookingPage page = newPage("b2@example.com");
 

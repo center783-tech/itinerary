@@ -169,11 +169,24 @@ public class BookingPageForm {
      * 傳回 7 筆,依序是週一到週日。
      */
     public static List<WeekdayDates> weekdayDates(LocalDate today, int daysAhead) {
+        return weekdayDates(today, null, daysAhead, List.of());
+    }
+
+    /**
+     * 同上,但「今天」只有在今天那個星期還有開始時間未過的預約點時才列出:
+     * 例如現在 10:30、週四只設 09:00–10:00,今天(週四)就不列,下週四照列。
+     * 這個星期沒勾選或沒填時間時,今天照舊列出(只是日曆參考)。{@code now} 是台北時間的現在時刻。
+     */
+    public static List<WeekdayDates> weekdayDates(LocalDate today, LocalTime now, int daysAhead, List<DayRow> weekly) {
         int days = Math.max(0, Math.min(daysAhead, 366));
+        int todayDow = today.getDayOfWeek().getValue();
+        boolean todayPassed = now != null && weekly.size() >= todayDow
+                && allStartsPassed(weekly.get(todayDow - 1), now);
         List<WeekdayDates> result = new ArrayList<>();
         for (int dow = 1; dow <= 7; dow++) {
             List<String> dates = new ArrayList<>();
-            for (LocalDate d = today; !d.isAfter(today.plusDays(days)); d = d.plusDays(1)) {
+            LocalDate first = dow == todayDow && todayPassed ? today.plusDays(1) : today;
+            for (LocalDate d = first; !d.isAfter(today.plusDays(days)); d = d.plusDays(1)) {
                 if (d.getDayOfWeek().getValue() == dow) {
                     dates.add(d.getMonthValue() + "/" + d.getDayOfMonth());
                 }
@@ -190,6 +203,16 @@ public class BookingPageForm {
             result.add(new WeekdayDates(summary, full, dates.size()));
         }
         return result;
+    }
+
+    /** 這個星期有設定預約點,而且每個預約點的開始時間都不晚於 {@code now}(都已經過了)。 */
+    private static boolean allStartsPassed(DayRow row, LocalTime now) {
+        if (row == null || !row.isEnabled() || row.getCount() <= 0) {
+            return false;
+        }
+        List<LocalTime> starts = row.getRanges().stream().limit(row.getCount())
+                .map(Range::getStart).filter(java.util.Objects::nonNull).toList();
+        return !starts.isEmpty() && starts.stream().noneMatch(t -> t.isAfter(now));
     }
 
     /**

@@ -59,7 +59,7 @@
         </fieldset>
 
         <!-- 每週固定 -->
-        <fieldset class="weekdays-form" id="weekly-section" th:attr="data-today=${today}">
+        <fieldset class="weekdays-form" id="weekly-section" th:attr="data-today=${today},data-now=${nowTime}">
             <legend>每週固定的預約點(台北時間)</legend>
             <p class="muted">勾選要開放的星期,再選數量:有幾個預約點就填幾組「開始到結束」,時間可以自由設定,長度也可以不同。
                 沒勾選的星期數量固定是 0。每個星期旁邊列出在「最多開放幾天後」範圍內預計會有的日期,改天數會跟著更新。</p>
@@ -339,6 +339,9 @@
             for (var i = 0; i <= days; i++) {
                 var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i);
                 var dow = (d.getDay() + 6) % 7 + 1; // 讓週一是 1、週日是 7
+                if (i === 0 && todayAllPassed(dow)) {
+                    continue; // 今天的預約點開始時間都過了,預約者約不到,就不列今天
+                }
                 (byDow[dow] = byDow[dow] || []).push((d.getMonth() + 1) + '/' + d.getDate());
             }
             Array.prototype.forEach.call(document.querySelectorAll('.weekday-dates'), function (span) {
@@ -354,6 +357,24 @@
                 renderDates(span);
             });
         }
+        // 和伺服器同一個規則:這個星期有勾選、有填開始時間,而且每個開始時間都不晚於現在(台北時間)。
+        function todayAllPassed(dow) {
+            var now = weekly.dataset.now;
+            var span = document.querySelector('.weekday-dates[data-dow="' + dow + '"]');
+            var block = span && span.closest('.day-block');
+            if (!now || !block || !block.querySelector('.day-on').checked) {
+                return false;
+            }
+            var count = parseInt(block.querySelector('.day-count').value, 10) || 0;
+            var starts = [];
+            Array.prototype.slice.call(block.querySelectorAll('.range-row'), 0, count).forEach(function (row) {
+                var start = row.querySelector('input[type=time]').value;
+                if (start) {
+                    starts.push(start.slice(0, 5));
+                }
+            });
+            return starts.length > 0 && starts.every(function (t) { return t <= now; });
+        }
         daysInput.addEventListener('input', refreshWeekdayDates);
 
         // 按「查看更多」展開全部日期,再按「收起」縮回去。
@@ -366,6 +387,9 @@
 
         // 開放方式:只顯示選中的那一種(沒顯示的仍會送出,所以切換不會弄丟資料)。
         var weekly = document.getElementById('weekly-section');
+        // 改勾選、數量或時間時也重算,今天會跟著出現或消失。
+        weekly.addEventListener('change', refreshWeekdayDates);
+        refreshWeekdayDates();
         function syncMode() {
             var checked = document.querySelector('input[name=mode]:checked');
             var dates = checked && checked.value === 'DATES';
