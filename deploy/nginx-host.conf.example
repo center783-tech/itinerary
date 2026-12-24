@@ -1,0 +1,53 @@
+# 主機 nginx 的 Itinerary 站台範本(和其他網站共用同一台主機的 80/443 時用,見 LAPTOP.md 第 7 步)。
+# 用法(Ubuntu):
+#   sudo cp deploy/nginx-host.conf.example /etc/nginx/sites-available/itinerary
+#   把下面的 itinerary.example.com 換成你的網域、8090 換成 .env 的 APP_PORT 埠號
+#   sudo ln -s /etc/nginx/sites-available/itinerary /etc/nginx/sites-enabled/itinerary
+#   sudo nginx -t && sudo systemctl reload nginx
+#   sudo certbot --nginx -d itinerary.example.com     # 申請 HTTPS 憑證,certbot 會自動加上 443 與轉址
+#
+# 這個檔案不含任何密碼、IP 或真實網域;填好的版本只放在主機上,不要提交回 Git。
+
+# 登入的 POST 每個 IP 每分鐘最多 10 次(可短暫多 5 次),防止有人一直猜密碼。
+# 只算 POST:打開登入頁(GET)不受限制。名稱加 itinerary_ 前綴,避免和主機上其他網站的設定撞名。
+map $request_method $itinerary_login_key {
+    POST    $binary_remote_addr;
+    default "";
+}
+limit_req_zone $itinerary_login_key zone=itinerary_login:10m rate=10r/m;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name itinerary.example.com;
+
+    client_max_body_size 2m;
+
+    # 管理員後台不對網路開放:從外面打開 /admin/ 一律 404。
+    # 管理員改從伺服器本機登入(用 SSH 通道,見 LAPTOP.md 第 9 步)。
+    location ^~ /admin {
+        return 404;
+    }
+
+    # 一般登入:加上次數限制,其餘和下面相同。
+    location = /login {
+        limit_req zone=itinerary_login burst=5 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8090;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8090;
+        # 程式設定為信任這些標頭(server.forward-headers-strategy=framework),
+        # 少了 X-Forwarded-Proto 的話,登入後會被導到 http:// 而打不開。
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
+    }
+}

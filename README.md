@@ -33,6 +33,7 @@ docker compose up -d --build
 ## 正式部署
 
 要放到網路上讓別人用(自動 HTTPS、手機安裝與推播都需要),請看 [DEPLOY.md](DEPLOY.md)。
+和其他網站共用一台已有 nginx 的家用 Ubuntu 伺服器(含撤回步驟、登入限流、管理後台只走 SSH 通道),請看 [LAPTOP.md](LAPTOP.md)。
 
 ## 開啟 Google 登入（選用）
 

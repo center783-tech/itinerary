@@ -4,6 +4,7 @@
 自動取得 HTTPS 憑證。手機安裝(PWA)與推播通知**一定要 HTTPS**,所以正式使用請照這份做。
 
 只想在自己電腦試用,不需要這份:照 [README](README.md) 的 `docker compose up -d --build` 即可。
+主機上已經有 nginx 在管 80/443(和其他網站共用一台家用伺服器),看 [LAPTOP.md](LAPTOP.md)。
 
 ## 需要什麼
 
