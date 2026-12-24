@@ -193,7 +193,7 @@ docker run --rm -it httpd:2.4-alpine htpasswd -nBC 10 admin | cut -d: -f2
 
 ```bash
 cd ~/itinerary
-docker compose exec -T db sh -c 'mysql -uitinerary -p"$MYSQL_PASSWORD" itinerary' <<'SQL'
+docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uitinerary -p"$MYSQL_PASSWORD" itinerary' <<'SQL'
 INSERT INTO app_user (email, password_hash, display_name, email_verified, role, created_at)
 VALUES ('你的Email', '貼上$2y$10$開頭的雜湊', '管理員', TRUE, 'ADMIN', UTC_TIMESTAMP(6));
 SELECT id, email, role FROM app_user;
@@ -223,14 +223,14 @@ cd ~/itinerary
 docker compose stop app
 gunzip -c backups/itinerary-日期-時間.sql.gz > backups/import.sql
 docker compose cp backups/import.sql db:/tmp/import.sql
-docker compose exec db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" < /tmp/import.sql && rm /tmp/import.sql'
+docker compose exec db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" < /tmp/import.sql && rm /tmp/import.sql'
 rm backups/import.sql
 ```
 
 刪測試帳號:先進資料庫,把 `測試帳號的Email條件` 換成剛好挑出測試帳號的條件,**先看清單**:
 
 ```bash
-docker compose exec db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+docker compose exec db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
 ```
 
 ```sql

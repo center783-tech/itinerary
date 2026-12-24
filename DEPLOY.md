@@ -79,13 +79,13 @@ docker run --rm httpd:2.4-alpine sh -c "htpasswd -nbBC 10 x '你的密碼' | cut
 **2. 新增帳號。** 打開 `deploy/create-user.sql`,換掉 Email、上一步的雜湊、顯示名稱,然後執行:
 
 ```bash
-docker compose exec -T db sh -c 'mysql -uitinerary -p"$MYSQL_PASSWORD" itinerary' < deploy/create-user.sql
+docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uitinerary -p"$MYSQL_PASSWORD" itinerary' < deploy/create-user.sql
 ```
 
 或進資料庫手動輸入:
 
 ```bash
-docker compose exec db sh -c 'mysql -uitinerary -p"$MYSQL_PASSWORD" itinerary'
+docker compose exec db sh -c 'mysql --default-character-set=utf8mb4 -uitinerary -p"$MYSQL_PASSWORD" itinerary'
 ```
 
 ```sql
