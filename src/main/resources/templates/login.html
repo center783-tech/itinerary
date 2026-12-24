@@ -3,7 +3,7 @@
 <head th:replace="~{layout :: head('登入')}"></head>
 <body>
 <main class="card">
-    <h1>Itinerary</h1>
+    <h1>Schedule</h1>
     <p class="notice" th:if="${param.logout}">你已登出。</p>
     <p class="error" th:if="${param.error}">Email 或密碼不正確，或帳號已停用。</p>
     <p class="error" th:if="${param.googleError}">這個 Google 帳號還沒有開通或已停用，請聯絡管理者。</p>

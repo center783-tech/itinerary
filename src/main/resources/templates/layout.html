@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="${title} + ' · Itinerary'">Itinerary</title>
+    <title th:text="${title} + ' · Schedule'">Schedule</title>
     <link rel="stylesheet" th:href="@{/css/app.css}">
     <!-- 使用者自己的介面顏色(主題色與明暗模式),放在 app.css 後面蓋過預設 -->
     <style th:if="${theme != null}" th:text="${theme.css()}"></style>
@@ -13,7 +13,7 @@
     <link rel="icon" type="image/png" th:href="@{/icons/icon-192.png}">
     <link rel="apple-touch-icon" th:href="@{/icons/apple-touch-icon.png}">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="Itinerary">
+    <meta name="apple-mobile-web-app-title" content="Schedule">
     <script th:src="@{/js/pwa.js}" th:attr="data-sw=@{/sw.js}" defer></script>
     <!-- 給前端 JavaScript 送出 POST 時帶 CSRF 憑證用(推播訂閱) -->
     <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">

@@ -113,7 +113,7 @@ class PwaAndPushWebTest {
         mvc.perform(post("/push/test").session(session).with(csrf()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.delivered").value(1));
         org.assertj.core.api.Assertions.assertThat(sender.sent()).singleElement()
-                .satisfies(s -> org.assertj.core.api.Assertions.assertThat(s.payload()).contains("Itinerary 測試通知"));
+                .satisfies(s -> org.assertj.core.api.Assertions.assertThat(s.payload()).contains("Schedule 測試通知"));
 
         mvc.perform(post("/push/unsubscribe").session(session).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"endpoint\":\"" + endpoint + "\"}"))

@@ -64,7 +64,7 @@ public class IcsService {
         line(out, "VERSION:2.0");
         line(out, "PRODID:-//Itinerary//Itinerary//ZH");
         line(out, "CALSCALE:GREGORIAN");
-        line(out, "X-WR-CALNAME:" + escape("Itinerary · " + user.getDisplayName()));
+        line(out, "X-WR-CALNAME:" + escape("Schedule · " + user.getDisplayName()));
         if (!visible.isEmpty()) {
             Instant stamp = clock.instant();
             for (Event event : events.findAllOn(visible.keySet())) {

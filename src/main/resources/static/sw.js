@@ -4,7 +4,7 @@
  * 刻意「不快取任何登入後的頁面」:行程是私人資料,快取在共用的裝置上可能被下一個使用者看到。
  * 只快取不含個人資料的靜態檔案(樣式、圖示、離線頁)。
  */
-var VERSION = 'v2';
+var VERSION = 'v3';
 var STATIC_CACHE = 'itinerary-static-' + VERSION;
 var PRECACHE = ['/offline.html', '/css/app.css', '/icons/icon-192.png'];
 
@@ -68,9 +68,9 @@ self.addEventListener('push', function (event) {
     try {
         data = event.data ? event.data.json() : {};
     } catch (e) {
-        data = { title: 'Itinerary', body: event.data ? event.data.text() : '' };
+        data = { title: 'Schedule', body: event.data ? event.data.text() : '' };
     }
-    event.waitUntil(self.registration.showNotification(data.title || 'Itinerary', {
+    event.waitUntil(self.registration.showNotification(data.title || 'Schedule', {
         body: data.body || '',
         icon: '/icons/icon-192.png',
         badge: '/icons/badge-96.png',

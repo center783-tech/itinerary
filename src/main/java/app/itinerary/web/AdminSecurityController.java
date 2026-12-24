@@ -20,7 +20,7 @@ public class AdminSecurityController {
 
     /** 設定到一半的密鑰只放在 session,確認第一組驗證碼正確之後才寫進資料庫。 */
     public static final String SETUP_SECRET = "ADMIN_2FA_SETUP_SECRET";
-    private static final String ISSUER = "Itinerary";
+    private static final String ISSUER = "Schedule";
 
     private final TotpService totp;
 

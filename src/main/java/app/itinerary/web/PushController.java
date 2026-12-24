@@ -67,7 +67,7 @@ public class PushController {
     @PostMapping("/test")
     Map<String, Object> test(@AuthenticationPrincipal ItineraryPrincipal principal) {
         int delivered = push.notify(principal.getUserId(), new PushService.Message(
-                "Itinerary 測試通知", "看到這則通知,表示提醒設定成功了。", "/settings", "test"));
+                "Schedule 測試通知", "看到這則通知,表示提醒設定成功了。", "/settings", "test"));
         return Map.of("ok", true, "delivered", delivered);
     }
 

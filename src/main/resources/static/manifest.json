@@ -1,6 +1,6 @@
 {
-  "name": "Itinerary 行事曆",
-  "short_name": "Itinerary",
+  "name": "Schedule 行事曆",
+  "short_name": "Schedule",
   "description": "共用行事曆與預約頁",
   "lang": "zh-Hant",
   "start_url": "/?source=pwa",
