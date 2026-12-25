@@ -21,6 +21,10 @@ import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.security.web.util.matcher.AnyRequestMatcher;
 
 @Configuration
 public class SecurityConfig {
@@ -118,7 +122,13 @@ public class SecurityConfig {
                         // 不能把整個 session 作廢,否則同一瀏覽器上一般使用者的登入也一起被登出。
                         .invalidateHttpSession(false)
                         .addLogoutHandler(removeFromSession(ADMIN_CONTEXT_KEY))
-                        .permitAll());
+                        .permitAll())
+                // 登入過期後按登出(token 已失效):回登入頁,不顯示 403。見 LogoutCsrfHandler。
+                .exceptionHandling(e -> e.defaultAccessDeniedHandlerFor(
+                        new LogoutCsrfHandler("/admin/login?logout", "/admin/users"),
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/admin/logout"))
+                        // 只有一個對應時 Spring 會把它用在所有請求上,所以明確補上「其他照舊 403」。
+                        .defaultAccessDeniedHandlerFor(new AccessDeniedHandlerImpl(), AnyRequestMatcher.INSTANCE));
         return http.build();
     }
 
@@ -154,7 +164,12 @@ public class SecurityConfig {
                         .logoutSuccessUrl("/login?logout")
                         .invalidateHttpSession(false)
                         .addLogoutHandler(removeFromSession(USER_CONTEXT_KEY))
-                        .permitAll());
+                        .permitAll())
+                .exceptionHandling(e -> e.defaultAccessDeniedHandlerFor(
+                        new LogoutCsrfHandler("/login?logout", "/"),
+                        PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/logout"))
+                        // 只有一個對應時 Spring 會把它用在所有請求上,所以明確補上「其他照舊 403」。
+                        .defaultAccessDeniedHandlerFor(new AccessDeniedHandlerImpl(), AnyRequestMatcher.INSTANCE));
 
         // Google 登入要「開關打開」而且有設定 Google 用戶端 ID 才啟用。開關預設關閉:憑證可以留在 .env,
         // 關閉時 /oauth2/** 與 /login/oauth2/** 都不存在(等於沒登入,會被導回登入頁)。
